@@ -11,7 +11,7 @@ from app.interviews import router as interviews_router
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="The Scanner API")
+app = FastAPI(title="Scanner API")
 app.include_router(interviews_router)
 
 

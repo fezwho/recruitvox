@@ -22,3 +22,6 @@ dist/
 .idea/
 .DS_Store
 *.log
+
+# Your own CV, for trying the interviewer
+cv.local.txt

@@ -1,10 +1,10 @@
-# The Scanner
+# Scanner
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** early development. You can hold a short video call with the AI interviewer. Company accounts, question approval and reports are not built yet.
+**Status:** early development. You can hold a short video call with the AI interviewer. It works from a job description, what the company is looking for, and a CV, which are samples for now. Company accounts, question approval and reports are not built yet.
 
-![The Scanner home page, with an example report that highlights the words behind a score](docs/home.png)
+![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
 ## Structure
 
@@ -31,5 +31,12 @@ Open http://localhost:5173.
 ## Test
 
 ```sh
-npm test    # lint, build and tests for all three apps
+npm test                    # lint, build and tests for all three apps
+npm run test:interviewer    # how the interviewer handles difficult moments
 ```
+
+The second command talks to the real model, so it needs your LiveKit keys and uses a little of your free credit. It covers things like vague answers, "I don't know", asking for the score, insults, and attempts to change the rules.
+
+## Try it with your own CV
+
+Save your CV as plain text in `apps/agent/cv.local.txt`. Git ignores that file. The sample job is in `apps/agent/src/sample_brief.py`.

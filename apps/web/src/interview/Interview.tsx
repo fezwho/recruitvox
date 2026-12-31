@@ -51,7 +51,7 @@ export default function Interview({ onRestart }: { onRestart: () => void }) {
         <h1>Interview finished</h1>
         <p>Thank you for your time. You can close this page now.</p>
         <div className="actions">
-          <button className="button primary" onClick={onRestart}>
+          <button className="button" onClick={onRestart}>
             Start another interview
           </button>
           <Link className="button quiet" to="/">

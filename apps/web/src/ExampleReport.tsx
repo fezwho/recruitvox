@@ -38,36 +38,38 @@ export default function ExampleReport() {
 
   return (
     <figure className="report">
-      <figcaption>Example report. Choose a score to see the evidence.</figcaption>
-      <div className="report-quotes">
-        {TRANSCRIPT.map(({ speaker, parts }, line) => (
-          <p key={line} className={speaker === 'Candidate' ? 'said' : 'asked'}>
-            <span className="visually-hidden">{speaker}: </span>
-            {parts.map((part) =>
-              typeof part === 'string' ? (
-                part
-              ) : part.id === selected ? (
-                <mark key={part.id}>{part.text}</mark>
-              ) : (
-                <span key={part.id}>{part.text}</span>
-              ),
-            )}
+      <figcaption>Example report. Select a score to see the words behind it.</figcaption>
+      <div className="report-body">
+        <div className="report-quotes">
+          {TRANSCRIPT.map(({ speaker, parts }, line) => (
+            <p key={line}>
+              <span className="visually-hidden">{speaker}: </span>
+              {parts.map((part) =>
+                typeof part === 'string' ? (
+                  part
+                ) : part.id === selected ? (
+                  <mark key={part.id}>{part.text}</mark>
+                ) : (
+                  <span key={part.id}>{part.text}</span>
+                ),
+              )}
+            </p>
+          ))}
+        </div>
+        <div className="report-scores">
+          {CRITERIA.map(({ id, name, score }) => (
+            <button key={id} aria-pressed={id === selected} onClick={() => setSelected(id)}>
+              <span>{name}</span>
+              <span>{score === null ? 'No score' : `${score} of 5`}</span>
+            </button>
+          ))}
+          <p role="status">
+            {noEvidence
+              ? 'The candidate never talked about this, so it gets no score instead of a guess.'
+              : 'The underlined words are why this score was given.'}
           </p>
-        ))}
+        </div>
       </div>
-      <div className="report-scores">
-        {CRITERIA.map(({ id, name, score }) => (
-          <button key={id} aria-pressed={id === selected} onClick={() => setSelected(id)}>
-            <span>{name}</span>
-            <span>{score === null ? 'No score' : `${score} of 5`}</span>
-          </button>
-        ))}
-      </div>
-      <p className="report-note" role="status">
-        {noEvidence
-          ? 'The candidate never talked about this, so it gets no score instead of a guess.'
-          : 'The highlighted words are why this score was given.'}
-      </p>
     </figure>
   )
 }

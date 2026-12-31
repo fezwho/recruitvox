@@ -1,7 +1,7 @@
 [project]
 name = "scanner-api"
 version = "0.1.0"
-description = "HTTP API for The Scanner"
+description = "HTTP API for Scanner"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi~=0.170",

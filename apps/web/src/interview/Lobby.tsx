@@ -35,7 +35,7 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
   return (
     <>
       <header className="bar">
-        <Link to="/" aria-label="The Scanner home page">
+        <Link to="/" aria-label="Scanner home page">
           <Logo />
         </Link>
       </header>
@@ -51,6 +51,9 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
           <h1>Ready for your interview?</h1>
           <ul>
             <li>You'll talk with an AI interviewer, not a person.</li>
+            <li>
+              This demo uses a made-up backend job and CV. Play along, or say the CV isn't yours.
+            </li>
             <li>Speak naturally. Pause to think, or interrupt it if you need to.</li>
             <li>A timer shows how long is left, and the interview ends by itself.</li>
             <li>
@@ -63,12 +66,12 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
                 Say something to test your microphone
                 <meter min={0} max={1} value={level} />
               </label>
-              <button className="button primary" onClick={onJoin}>
+              <button className="button" onClick={onJoin}>
                 Join interview
               </button>
             </>
           ) : (
-            <button className="button primary" onClick={turnOn} disabled={asking}>
+            <button className="button" onClick={turnOn} disabled={asking}>
               {asking ? 'Waiting for permission…' : 'Turn on camera and microphone'}
             </button>
           )}

@@ -20,7 +20,7 @@ export default function App() {
 function NotFound() {
   return (
     <main className="message">
-      <title>Page not found | The Scanner</title>
+      <title>Page not found | Scanner</title>
       <h1>This page doesn't exist</h1>
       <p>The link may be old or mistyped.</p>
       <Link className="button" to="/">

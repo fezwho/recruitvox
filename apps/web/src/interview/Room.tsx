@@ -54,7 +54,7 @@ export default function Room({ onLeave }: { onLeave: () => void }) {
       <footer className="controls">
         <Toggle source={Track.Source.Microphone} name="Mic" />
         <Toggle source={Track.Source.Camera} name="Camera" />
-        <button className="button leave" onClick={onLeave}>
+        <button className="button" onClick={onLeave}>
           Leave
         </button>
       </footer>
@@ -76,9 +76,9 @@ function Transcript() {
       <h2 id="transcript-title">Transcript</h2>
       {/* Focusable, so it can be scrolled with the keyboard. */}
       <ol ref={list} tabIndex={0} aria-labelledby="transcript-title">
-        {messages.length === 0 && <li className="empty">The conversation will appear here.</li>}
+        {messages.length === 0 && <li className="muted">The conversation will appear here.</li>}
         {toTurns(messages).map(({ id, speaker, text }) => (
-          <li key={id} className={speaker === 'You' ? 'you' : undefined}>
+          <li key={id}>
             <strong>{speaker}</strong>
             <p>{text}</p>
           </li>

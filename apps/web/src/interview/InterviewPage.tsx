@@ -7,7 +7,7 @@ export default function InterviewPage() {
   const [attempt, setAttempt] = useState(1)
   return (
     <div className="interview">
-      <title>Interview | The Scanner</title>
+      <title>Interview | Scanner</title>
       <Interview key={attempt} onRestart={() => setAttempt(attempt + 1)} />
     </div>
   )
