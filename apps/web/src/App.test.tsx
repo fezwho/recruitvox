@@ -82,6 +82,12 @@ async function joinInterviewWhen(answer: () => Response) {
   await joinInterview()
 }
 
+/** The timer is drawn a moment before the call code listens to the room, so wait for both. */
+async function inCall() {
+  await screen.findByRole('timer')
+  await waitFor(() => expect(watchCall).toHaveBeenCalled())
+}
+
 const disconnect = (reason: DisconnectReason) =>
   act(() => listeners.forEach((listener) => listener(reason)))
 
@@ -178,7 +184,7 @@ test('a room that closes before the interviewer arrives does not hang', async ()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   session.start.mockReturnValue(new Promise(() => {}))
   await joinInterview()
-  await screen.findByRole('timer')
+  await waitFor(() => expect(session.start).toHaveBeenCalled())
   disconnect(DisconnectReason.ROOM_DELETED)
   expect((await screen.findByRole('alert')).textContent).toContain('Could not start')
   expect(recordCall).not.toHaveBeenCalled()
@@ -202,7 +208,7 @@ test('when the interviewer ends the call, the recording is saved before the fini
   let saved: (all: boolean) => void
   stopRecording.mockReturnValue(new Promise((resolve) => (saved = resolve)))
   await joinInterview()
-  await screen.findByRole('timer')
+  await inCall()
   invitation.state = 'finished'
   disconnect(DisconnectReason.ROOM_DELETED)
   expect(await screen.findByText('Saving your interview')).toBeTruthy()
@@ -212,7 +218,7 @@ test('when the interviewer ends the call, the recording is saved before the fini
 
 test('after a lost connection the candidate can join again', async () => {
   await joinInterview()
-  await screen.findByRole('timer')
+  await inCall()
   disconnect(DisconnectReason.SIGNAL_CLOSE)
   fireEvent.click(await screen.findByText('Join again'))
   expect(await screen.findByText('Turn on camera and microphone')).toBeTruthy()
@@ -222,7 +228,7 @@ test('after a lost connection the candidate can join again', async () => {
 test('leaving asks first, then tells the interviewer', async () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await joinInterview()
-  await screen.findByRole('timer')
+  await inCall()
   fireEvent.click(screen.getByText('Leave'))
   expect(performRpc).not.toHaveBeenCalled()
   confirm.mockReturnValue(true)
@@ -238,8 +244,7 @@ test('a candidate who cannot be seen is told, so they can fix it', async () => {
     return async () => {}
   })
   await joinInterview()
-  await screen.findByRole('timer')
-  await waitFor(() => expect(watchCall).toHaveBeenCalled())
+  await inCall()
   act(() => onFace(false))
   expect(screen.getByText(/We can't see your face/)).toBeTruthy()
   act(() => onFace(true))
