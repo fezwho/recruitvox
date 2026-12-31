@@ -1,0 +1,19 @@
+{
+  "name": "the-scanner",
+  "private": true,
+  "scripts": {
+    "setup": "npm install --prefix apps/web && uv sync --directory apps/api && uv sync --directory apps/agent",
+    "db": "docker compose up -d --wait",
+    "dev": "npm run db && concurrently -k -n api,agent,web \"npm:dev:api\" \"npm:dev:agent\" \"npm:dev:web\"",
+    "dev:api": "uv run --directory apps/api uvicorn app.main:app --reload --port 8000",
+    "dev:agent": "uv run --directory apps/agent src/agent.py dev",
+    "dev:web": "npm run dev --prefix apps/web",
+    "test": "npm run db && concurrently -g \"npm:check:*\"",
+    "check:api": "uv run --directory apps/api ruff check . && uv run --directory apps/api ruff format --check . && uv run --directory apps/api pytest -q",
+    "check:agent": "uv run --directory apps/agent ruff check . && uv run --directory apps/agent ruff format --check . && uv run --directory apps/agent pytest -q",
+    "check:web": "npm run lint --prefix apps/web && npm run build --prefix apps/web && npm test --prefix apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

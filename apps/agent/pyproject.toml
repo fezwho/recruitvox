@@ -1,0 +1,31 @@
+[project]
+name = "scanner-agent"
+version = "0.1.0"
+description = "Voice interviewer for The Scanner"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "livekit-agents~=1.9",
+    "python-dotenv~=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest~=9.2",
+    "pytest-asyncio",
+    "ruff~=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
