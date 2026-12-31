@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** early development. Only the project skeleton exists so far.
+**Status:** early development. You can hold a short video call with the AI interviewer. Company accounts, question approval and reports are not built yet.
 
 ## Structure
 
@@ -20,7 +20,7 @@ You need Node.js 22, [uv](https://docs.astral.sh/uv/), Docker, the [LiveKit CLI]
 npm install
 npm run setup                                  # install all three apps
 lk cloud auth                                  # sign in to LiveKit once
-lk app env -w -d .env.local apps/agent         # save your LiveKit keys
+lk app env -w                                  # save your LiveKit keys to .env.local
 npm run dev                                    # start everything
 ```
 

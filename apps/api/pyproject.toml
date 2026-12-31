@@ -5,6 +5,7 @@ description = "HTTP API for The Scanner"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi~=0.170",
+    "livekit-api>=2.1.0",
     "psycopg[binary]~=3.3",
     "pydantic-settings~=2.16",
     "sqlalchemy~=2.1",

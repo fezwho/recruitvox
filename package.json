@@ -6,7 +6,7 @@
     "db": "docker compose up -d --wait",
     "dev": "npm run db && concurrently -k -n api,agent,web \"npm:dev:api\" \"npm:dev:agent\" \"npm:dev:web\"",
     "dev:api": "uv run --directory apps/api uvicorn app.main:app --reload --port 8000",
-    "dev:agent": "uv run --directory apps/agent src/agent.py dev",
+    "dev:agent": "cd apps/agent && lk agent dev src/agent.py --deployment local",
     "dev:web": "npm run dev --prefix apps/web",
     "test": "npm run db && concurrently -g \"npm:check:*\"",
     "check:api": "uv run --directory apps/api ruff check . && uv run --directory apps/api ruff format --check . && uv run --directory apps/api pytest -q",
