@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -195,9 +196,13 @@ class Interview(Base):
     # [{"speaker": "interviewer" or "candidate", "text": ..., "at": ...}]
     transcript: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, deferred=True)
 
+    # Whether the candidate's browser could check the video. "No moments" means little without it.
+    watched: Mapped[bool] = mapped_column(default=False, server_default=false())
+
     recordings: Mapped[list["Recording"]] = relationship(
         order_by="Recording.started_at", viewonly=True
     )
+    moments: Mapped[list["Moment"]] = relationship(order_by="Moment.at", viewonly=True)
 
     @property
     def state(self) -> InterviewState:
@@ -225,3 +230,26 @@ class Recording(Base):
     media_type: Mapped[str] = mapped_column(String(20))
     size: Mapped[int] = mapped_column(BigInteger, default=0)
     started_at: Mapped[datetime] = _created_at()
+
+
+class MomentKind(StrEnum):
+    looked_away = "looked_away"  # once, for long
+    same_place = "same_place"  # several short looks in the same direction
+    no_face = "no_face"
+    another_face = "another_face"
+    left_page = "left_page"
+
+
+class Moment(Base):
+    """Something for a person to look at in the recording. It proves nothing, and never scores."""
+
+    __tablename__ = "moments"
+
+    # Chosen by the browser, so that sending the same moment twice saves it once.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("interviews.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[MomentKind] = mapped_column(String(20))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    seconds: Mapped[int]

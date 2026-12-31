@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The website may only talk to our own server and to LiveKit. Among others, this stops the
+         face model's library from sending usage data to Google. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' https://*.livekit.cloud wss://*.livekit.cloud"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />

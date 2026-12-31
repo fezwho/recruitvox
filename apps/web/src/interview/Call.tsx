@@ -3,6 +3,7 @@ import { DisconnectReason, RoomEvent, TokenSource } from 'livekit-client'
 import { useEffect, useRef, useState } from 'react'
 import { recordCall } from './recorder'
 import Room from './Room'
+import { watchCall } from './watch/watchCall'
 
 export type Pass = { server_url: string; participant_token: string }
 type Props = {
@@ -24,6 +25,7 @@ export default function Call({ token, pass, onFailed, onEnded }: Props) {
   const { room, start, end } = session
   const joining = useRef(false)
   const stopRecording = useRef<() => Promise<boolean>>(undefined)
+  const [faceVisible, setFaceVisible] = useState(true)
 
   useEffect(() => {
     // React runs effects twice while developing. Joining must happen once.
@@ -40,7 +42,12 @@ export default function Call({ token, pass, onFailed, onEnded }: Props) {
       try {
         const tracks = { microphone: { enabled: true }, camera: { enabled: true } }
         await Promise.race([start({ tracks }), closed])
-        stopRecording.current = record()
+        const stopRecorder = record()
+        const stopWatching = watchCall(room, token, setFaceVisible)
+        stopRecording.current = async () => {
+          const [saved] = await Promise.all([stopRecorder(), stopWatching()])
+          return saved
+        }
       } catch (cause) {
         console.error(cause)
         await end()
@@ -89,7 +96,7 @@ export default function Call({ token, pass, onFailed, onEnded }: Props) {
 
   return (
     <SessionProvider session={session}>
-      <Room onLeave={leave} />
+      <Room onLeave={leave} faceVisible={faceVisible} />
       <RoomAudioRenderer />
     </SessionProvider>
   )

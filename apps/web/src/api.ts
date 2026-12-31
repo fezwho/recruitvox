@@ -1,3 +1,5 @@
+import type { MomentKind } from './interview/watch/moments'
+
 export type Role = 'owner' | 'recruiter' | 'viewer'
 export type Me = { id: string; name: string; email: string; role: Role; company: { name: string } }
 export type Member = { id: string; name: string; email: string; role: Role }
@@ -18,9 +20,13 @@ export type InterviewSummary = {
   finished_at: string | null
 }
 export type Turn = { speaker: 'interviewer' | 'candidate'; text: string; at: string }
+export type Moment = { kind: MomentKind; at: string; seconds: number }
 export type Interview = InterviewSummary & {
   transcript: Turn[] | null
   recordings: { id: string; started_at: string }[]
+  /** Whether the candidate's browser could check the video. */
+  watched: boolean
+  moments: Moment[]
 }
 /** What a candidate sees of their own interview. */
 export type Invitation = {

@@ -15,32 +15,36 @@ import { routes } from './App'
 import { toTurns } from './interview/turns'
 import { useCountdown } from './interview/useCountdown'
 
-const { session, listeners, performRpc, recordCall, stopRecording, useSession } = vi.hoisted(() => {
-  const listeners = new Set<(reason?: DisconnectReason) => void>()
-  const performRpc = vi.fn()
-  const session = {
-    room: {
-      on: (_: string, listener: () => void) => listeners.add(listener),
-      once: (_: string, listener: () => void) => listeners.add(listener),
-      off: (_: string, listener: () => void) => listeners.delete(listener),
-      remoteParticipants: new Map([['ai', { identity: 'ai', isAgent: true }]]),
-      localParticipant: { performRpc },
-    },
-    local: {},
-    start: vi.fn(),
-    end: vi.fn(),
-  }
-  return {
-    session,
-    listeners,
-    performRpc,
-    recordCall: vi.fn(),
-    stopRecording: vi.fn(),
-    useSession: vi.fn(() => session),
-  }
-})
+const { session, listeners, performRpc, recordCall, stopRecording, useSession, watchCall } =
+  vi.hoisted(() => {
+    const listeners = new Set<(reason?: DisconnectReason) => void>()
+    const performRpc = vi.fn()
+    const session = {
+      room: {
+        on: (_: string, listener: () => void) => listeners.add(listener),
+        once: (_: string, listener: () => void) => listeners.add(listener),
+        off: (_: string, listener: () => void) => listeners.delete(listener),
+        remoteParticipants: new Map([['ai', { identity: 'ai', isAgent: true }]]),
+        localParticipant: { performRpc },
+      },
+      local: {},
+      start: vi.fn(),
+      end: vi.fn(),
+    }
+    return {
+      session,
+      listeners,
+      performRpc,
+      recordCall: vi.fn(),
+      watchCall: vi.fn(),
+      stopRecording: vi.fn(),
+      useSession: vi.fn(() => session),
+    }
+  })
 
 vi.mock('./interview/recorder', () => ({ recordCall }))
+vi.mock('./interview/watch/watchCall', () => ({ watchCall }))
+vi.mock('./interview/watch/watch', () => ({ loadFaceModel: async () => {} }))
 vi.mock('./interview/useMicrophoneLevel', () => ({ useMicrophoneLevel: () => 0 }))
 vi.mock('@livekit/components-react', () => ({
   useSession,
@@ -88,6 +92,7 @@ beforeEach(() => {
   performRpc.mockResolvedValue('')
   stopRecording.mockResolvedValue(true)
   recordCall.mockReturnValue(stopRecording)
+  watchCall.mockReturnValue(async () => {})
   invitation = {
     company: 'Harbor',
     role: 'Backend Developer',
@@ -224,6 +229,21 @@ test('leaving asks first, then tells the interviewer', async () => {
   fireEvent.click(screen.getByText('Leave'))
   await waitFor(() => expect(session.end).toHaveBeenCalled())
   expect(performRpc.mock.calls[0][0]).toMatchObject({ destinationIdentity: 'ai', method: 'leave' })
+})
+
+test('a candidate who cannot be seen is told, so they can fix it', async () => {
+  let onFace: (visible: boolean) => void = () => {}
+  watchCall.mockImplementation((_room, _token, callback) => {
+    onFace = callback
+    return async () => {}
+  })
+  await joinInterview()
+  await screen.findByRole('timer')
+  await waitFor(() => expect(watchCall).toHaveBeenCalled())
+  act(() => onFace(false))
+  expect(screen.getByText(/We can't see your face/)).toBeTruthy()
+  act(() => onFace(true))
+  expect(screen.queryByText(/We can't see your face/)).toBeNull()
 })
 
 test('the interview goes on in a browser that cannot record', async () => {

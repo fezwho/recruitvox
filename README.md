@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and sends the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript. Cheating flags, scores and reports come next.
+**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and sends the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript and a list of moments to check. Scores and reports come next.
 
 ![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -62,6 +62,28 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 - The company can click any line of the transcript to watch that moment, and can delete the interview.
 
 Because the recording is made on the candidate's own computer, a skilled person could tamper with it. The transcript is made on the server.
+
+## Moments to check
+
+During the call, Scanner notes moments that a person may want to watch. They are shown next to the recording and never change a score.
+
+| Moment | Noted when |
+|--------|------------|
+| Looked away | 5 seconds or more, clearly beside, below or above the screen |
+| Looked at the same place again and again | 4 short looks within a minute |
+| Face not visible | 3 seconds or more |
+| Another face | 2 seconds or more |
+| Another tab or window | 2 seconds or more |
+
+- [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/web_js) looks at about three pictures a second in the candidate's browser. The pictures are never sent for this. Only the kind of moment, its time and its length reach the server. The model file is Google's, under the Apache 2.0 license.
+- People sit differently, so "away" is measured from where each person normally looks, not from one fixed point.
+- Scanner uses the direction of the head and eyes. It doesn't try to read emotions.
+- The candidate is told all this before agreeing to join.
+- MediaPipe's library sends usage data to Google. A Content Security Policy blocks that, because the page may only connect to its own server and LiveKit.
+
+**How well it works.** I tested it in Chrome with a computer-made 3D head that acts out 18 scenes. None of the 9 normal scenes, such as thinking, nodding and reading a wide screen, was noted. 7 of the 9 suspicious ones were. The 2 misses were looks to the side with only the eyes, because people with wide screens do the same. Nine of the scenes were also used to choose the limits, so this is a small test, not a measured error rate. It hasn't been tested on a range of real people, skin tones, glasses or lighting.
+
+**What it can't do.** It runs on the candidate's computer, so a skilled person can switch it off. It can't see a phone next to the camera, or notes on the same screen. Google also [lists surveillance as out of scope](https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Short%20Range).pdf) for its face model, which is one more reason why a person must watch each moment, and why this project is a demo and not ready for real hiring decisions.
 
 ## Accounts and security
 

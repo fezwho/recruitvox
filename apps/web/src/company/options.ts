@@ -1,4 +1,5 @@
 import type { InterviewState } from '../api'
+import type { MomentKind } from '../interview/watch/moments'
 
 export const LEVELS: Record<string, string> = {
   junior: 'Junior',
@@ -24,6 +25,14 @@ export const INTERVIEW_STATES: Record<InterviewState, string> = {
   interrupted: 'Interview interrupted',
   finished: 'Interview finished',
   expired: 'Link expired',
+}
+
+export const MOMENTS: Record<MomentKind, string> = {
+  looked_away: 'Looked away',
+  same_place: 'Kept looking at the same place away from the screen',
+  no_face: 'Face not visible',
+  another_face: 'Another face in view',
+  left_page: 'Had another tab or window open',
 }
 
 export function day(date: string): string {

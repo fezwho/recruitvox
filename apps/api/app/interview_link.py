@@ -7,11 +7,12 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from livekit import api
+from pydantic import Field
 from sqlalchemy import func, select
 
 from app import rooms, storage
 from app.config import settings
-from app.models import Interview, InterviewState, Recording
+from app.models import Interview, InterviewState, Moment, MomentKind, Recording
 from app.schemas import Input, Output
 from app.security import Bearer, Db, hash_token
 
@@ -29,6 +30,7 @@ ARRIVAL_TIME = timedelta(seconds=20)
 SECONDS_TO_COME_BACK = 90
 MAX_PIECE_BYTES = 10 * 1024 * 1024
 MAX_RECORDING_BYTES = 1024 * 1024 * 1024
+MAX_MOMENTS = 200
 
 
 class Invitation(Output):
@@ -59,6 +61,14 @@ class RecordingId(Output):
 
 class Saved(Output):
     size: int
+
+
+class NewMoment(Input):
+    id: UUID
+    kind: MomentKind
+    # How long ago it began. The candidate's clock can be wrong, but not the time since.
+    seconds_ago: Annotated[float, Field(ge=0, le=7200)]
+    seconds: Annotated[int, Field(ge=1, le=7200)]
 
 
 def linked_interview(token: Bearer, db: Db) -> Interview:
@@ -194,6 +204,33 @@ def save_piece(
     elif not 0 <= offset <= end <= recording.size:  # not a repeat of a piece we already have
         raise HTTPException(409, "A piece of the recording is missing")
     return Saved(size=recording.size)
+
+
+@router.post("/watched", status_code=204)
+def watched(interview: LinkedInterview, db: Db) -> None:
+    """The browser can check the camera picture, so an empty list means nothing stood out."""
+    _still_recording(interview)
+    interview.watched = True
+    db.commit()
+
+
+@router.post("/moments", status_code=204)
+def save_moment(body: NewMoment, interview: LinkedInterview, db: Db) -> None:
+    _still_recording(interview)
+    if db.get(Moment, body.id):
+        return  # sent again, because our first answer got lost
+    if len(interview.moments) >= MAX_MOMENTS:
+        raise HTTPException(409, "There are too many moments for this interview")
+    db.add(
+        Moment(
+            id=body.id,
+            interview_id=interview.id,
+            kind=body.kind,
+            at=datetime.now(UTC) - timedelta(seconds=body.seconds_ago),
+            seconds=body.seconds,
+        )
+    )
+    db.commit()
 
 
 def _room(interview: Interview) -> str:

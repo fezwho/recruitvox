@@ -1,11 +1,8 @@
 import { RoomEvent, Track, type RemoteTrack, type Room } from 'livekit-client'
-import { api, ApiError } from '../api'
+import { createSender } from './sender'
 
 const TYPES = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
 const PIECE_MS = 5000
-const RETRY_MS = 2000
-// How long to keep trying to send the last pieces once the call is over.
-const PATIENCE_MS = 60_000
 
 /**
  * Records the call in the candidate's browser: their camera, and both voices. A piece is sent
@@ -39,24 +36,12 @@ export function recordCall(room: Room, token: string): () => Promise<boolean> {
     },
   )
 
-  let giveUpAt = Infinity
-  async function send<T>(path: string, body: unknown): Promise<T> {
-    for (;;) {
-      try {
-        return await api<T>(path, 'POST', body, token)
-      } catch (error) {
-        const refused = error instanceof ApiError && error.status < 500
-        if (refused || Date.now() > giveUpAt) throw error
-        await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
-      }
-    }
-  }
-
+  const { send, callEnded } = createSender(token)
   const stopped = new Promise((resolve) => recorder.addEventListener('stop', resolve))
   recorder.start(PIECE_MS)
-  const created = send<{ id: string }>('/interview/recordings', {
+  const created = send<{ id: string }>('/interview/recordings', () => ({
     media_type: recorder.mimeType.split(';')[0],
-  })
+  }))
   let offset = 0
   // One after the other, because the server adds each piece to the end of the file.
   let sent: Promise<unknown> = created
@@ -66,13 +51,13 @@ export function recordCall(room: Room, token: string): () => Promise<boolean> {
     offset += data.size
     sent = sent.then(async () => {
       const { id } = await created
-      await send(`/interview/recordings/${id}?offset=${start}`, data)
+      await send(`/interview/recordings/${id}?offset=${start}`, () => data)
     })
     sent.catch((error) => console.error('Could not save the recording', error))
   })
 
   return async () => {
-    giveUpAt = Date.now() + PATIENCE_MS
+    callEnded()
     room.off(RoomEvent.TrackSubscribed, addVoice)
     if (recorder.state !== 'inactive') recorder.stop()
     await stopped

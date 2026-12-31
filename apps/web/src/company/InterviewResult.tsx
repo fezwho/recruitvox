@@ -8,7 +8,7 @@ import {
 } from 'react-router'
 import { api, type Candidate, type Interview } from '../api'
 import DeleteButton from './DeleteButton'
-import { day } from './options'
+import { day, MOMENTS } from './options'
 import { attempt, load } from './session'
 
 type Data = { candidate: Candidate; interview: Interview }
@@ -32,7 +32,7 @@ export function action({ params }: ActionFunctionArgs) {
 export function Component() {
   const { candidate, interview } = useLoaderData<Data>()
   const videos = useRef(new Map<string, HTMLVideoElement>())
-  const { recordings, transcript } = interview
+  const { recordings, transcript, moments, watched } = interview
   const turns = transcript ?? []
   const start = turns.length ? Date.parse(turns[0].at) : 0
 
@@ -49,6 +49,16 @@ export function Component() {
 
   function pauseOthers(playing: HTMLVideoElement) {
     for (const video of videos.current.values()) if (video !== playing) video.pause()
+  }
+
+  function timeButton(at: string) {
+    const time = clock(Date.parse(at) - start)
+    if (!recordings.length) return <span className="muted">{time}</span>
+    return (
+      <button className="link" aria-label={`Play from ${time}`} onClick={() => play(at)}>
+        {time}
+      </button>
+    )
   }
 
   return (
@@ -87,23 +97,42 @@ export function Component() {
       ) : (
         <p>There is no recording of this interview.</p>
       )}
+      {recordings.length ? (
+        <section>
+          <h2>Moments to check</h2>
+          {moments.length ? (
+            <>
+              <p>
+                None of these prove cheating. Watch each one and decide for yourself. They don't
+                change a score.
+              </p>
+              <ul className="turns">
+                {moments.map(({ kind, at, seconds }, index) => (
+                  <li key={index}>
+                    {timeButton(at)}
+                    <span>
+                      {MOMENTS[kind]} <span className="muted">for {length(seconds)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>
+              {watched
+                ? 'Nothing stood out.'
+                : "Scanner couldn't check this video, so please watch it yourself."}
+            </p>
+          )}
+        </section>
+      ) : null}
       <section>
         <h2>Transcript</h2>
         {turns.length ? (
           <ol className="turns">
             {turns.map(({ speaker, text, at }, index) => (
               <li key={index} className={speaker}>
-                {recordings.length ? (
-                  <button
-                    className="link"
-                    aria-label={`Play from ${clock(Date.parse(at) - start)}`}
-                    onClick={() => play(at)}
-                  >
-                    {clock(Date.parse(at) - start)}
-                  </button>
-                ) : (
-                  <span className="muted">{clock(Date.parse(at) - start)}</span>
-                )}
+                {timeButton(at)}
                 <div>
                   <strong>{speaker === 'candidate' ? candidate.name : 'Interviewer'}</strong>
                   <p>{text}</p>
@@ -121,6 +150,12 @@ export function Component() {
       />
     </>
   )
+}
+
+function length(seconds: number): string {
+  if (seconds < 60) return seconds === 1 ? '1 second' : `${seconds} seconds`
+  const minutes = Math.round(seconds / 60)
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`
 }
 
 function clock(milliseconds: number): string {

@@ -54,8 +54,8 @@ export default function Home() {
           <section>
             <h2>What works today</h2>
             <p>
-              Everything up to the interview itself, with its recording and transcript. Scores and
-              reports are being built.
+              Everything up to the interview itself, with its recording, transcript and moments to
+              check. Scores and reports are being built.
             </p>
           </section>
         </div>

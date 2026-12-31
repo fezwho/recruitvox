@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from conftest import browser
@@ -8,7 +9,7 @@ from sqlalchemy import select, update
 from test_candidates import add_candidate
 from test_jobs import JOB
 
-from app import rooms
+from app import interview_link, rooms
 from app.config import settings
 from app.interviewer import SpokenTurn
 from app.models import Interview
@@ -318,6 +319,44 @@ def test_the_recording_is_saved_in_pieces_and_can_be_watched(owner, candidate, l
     assert watched.headers["content-type"] == "video/webm"
     part = owner.get(video, headers={"Range": "bytes=6-11"})
     assert (part.status_code, part.content) == (206, b"second")
+
+
+def moment(link, **change):
+    body = {"id": str(uuid4()), "kind": "looked_away", "seconds_ago": 12.5, "seconds": 8} | change
+    return browser().post("/api/interview/moments", headers=link, json=body)
+
+
+def test_moments_are_saved_for_a_person_to_check(owner, candidate, link):
+    claims = start(link)
+    assert owner.get(f"{candidate}/interview").json()["watched"] is False
+    assert browser().post("/api/interview/watched", headers=link).status_code == 204
+    again = str(uuid4())
+    before = datetime.now(UTC)
+    for _ in range(2):  # the first answer got lost, so the browser sends it again
+        assert moment(link, id=again).status_code == 204
+    hand_in(claims, ("candidate", "Yes."))
+    # The last one ended together with the call.
+    assert moment(link, kind="left_page", seconds_ago=60, seconds=3).status_code == 204
+
+    interview = owner.get(f"{candidate}/interview").json()
+    assert interview["watched"] is True
+    assert [(m["kind"], m["seconds"]) for m in interview["moments"]] == [
+        ("left_page", 3),
+        ("looked_away", 8),
+    ]
+    at = datetime.fromisoformat(interview["moments"][1]["at"])
+    assert abs(before - timedelta(seconds=12.5) - at) < timedelta(seconds=5)
+
+
+def test_moments_are_limited(link, monkeypatch):
+    assert moment(link).status_code == 409  # not started
+    start(link)
+    # Only what we told the candidate about. Nothing about feelings can ever be stored.
+    assert moment(link, kind="nervous").status_code == 422
+    assert moment(link, seconds=-1).status_code == 422
+    assert browser().post("/api/interview/moments", json={}).status_code == 401
+    monkeypatch.setattr(interview_link, "MAX_MOMENTS", 1)
+    assert [moment(link).status_code for _ in range(2)] == [204, 409]
 
 
 def test_recording_is_limited(link, monkeypatch, db):

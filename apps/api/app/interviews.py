@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app import storage
 from app.candidates import InterviewSummary, get_candidate
-from app.models import Candidate, Interview, InterviewState, Recording, User
+from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
 from app.schemas import Input, Output
 from app.security import CurrentUser, Db, EditorUser, new_token
 
@@ -37,9 +37,17 @@ class RecordingOut(Output):
     started_at: datetime
 
 
+class MomentOut(Output):
+    kind: MomentKind
+    at: datetime
+    seconds: int
+
+
 class InterviewOut(InterviewSummary):
     transcript: list[Turn] | None
     recordings: list[RecordingOut]
+    watched: bool
+    moments: list[MomentOut]
 
 
 @router.post("", status_code=201)

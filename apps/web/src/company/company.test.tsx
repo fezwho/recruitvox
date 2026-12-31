@@ -316,6 +316,8 @@ test('a line of the transcript plays the recording from that moment', async () =
         { id: 'one', started_at: '2027-01-05T10:00:00Z' },
         { id: 'two', started_at: '2027-01-05T10:02:00Z' },
       ],
+      watched: true,
+      moments: [{ kind: 'looked_away', at: '2027-01-05T10:00:42Z', seconds: 8 }],
     },
   ]
   open('/jobs/job-1/candidates/alex/interview')
@@ -325,10 +327,33 @@ test('a line of the transcript plays the recording from that moment', async () =
   expect(first.currentTime).toBe(32)
   fireEvent.click(screen.getByRole('button', { name: 'Play from 2:08' }))
   expect(second.currentTime).toBe(10)
-  expect(play.mock.contexts).toEqual([first, second])
+  expect(screen.getByText('for 8 seconds').closest('li')!.textContent).toContain('Looked away')
+  fireEvent.click(screen.getByRole('button', { name: 'Play from 0:40' }))
+  expect(first.currentTime).toBe(42)
+  expect(play.mock.contexts).toEqual([first, second, first])
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue()
   fireEvent.play(second)
   expect(pause.mock.contexts).toEqual([first])
+})
+
+test.each([
+  [true, 'Nothing stood out.'],
+  [false, "Scanner couldn't check this video, so please watch it yourself."],
+])('no moments means little if the video was not checked: %s', async (watched, text) => {
+  answers['GET /candidates/alex/interview'] = [
+    200,
+    {
+      ...INVITED,
+      state: 'finished',
+      finished_at: '2027-01-05T10:04:00Z',
+      transcript: [],
+      recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
+      watched,
+      moments: [],
+    },
+  ]
+  open('/jobs/job-1/candidates/alex/interview')
+  expect(await screen.findByText(text)).toBeTruthy()
 })
 
 test('viewers read questions but cannot change them', async () => {

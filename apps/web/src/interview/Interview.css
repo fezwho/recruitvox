@@ -32,6 +32,18 @@
   transform: scaleX(-1);
 }
 
+.tile .hint {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.75rem;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.tile .hint:empty {
+  display: none;
+}
+
 /* Before the call */
 .lobby {
   display: grid;

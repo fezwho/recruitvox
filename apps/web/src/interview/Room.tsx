@@ -19,7 +19,9 @@ const STATE_LABELS: Record<string, string> = {
   failed: 'The interviewer could not join. Please leave and try again.',
 }
 
-export default function Room({ onLeave }: { onLeave: () => void }) {
+type Props = { onLeave: () => void; faceVisible: boolean }
+
+export default function Room({ onLeave, faceVisible }: Props) {
   const agent = useAgent()
   const camera = useSessionContext().local.cameraTrack
   const secondsLeft = useCountdown(Number(agent.attributes.seconds_left) || null)
@@ -48,6 +50,9 @@ export default function Room({ onLeave }: { onLeave: () => void }) {
           ) : (
             <p>Your camera is off</p>
           )}
+          <p role="status" className="hint">
+            {faceVisible ? null : "We can't see your face. Check your light and camera."}
+          </p>
         </section>
         <Transcript />
       </main>

@@ -3,6 +3,7 @@ import type { Invitation } from '../api'
 import Logo from '../Logo'
 import ThemeToggle from '../ThemeToggle'
 import { useMicrophoneLevel } from './useMicrophoneLevel'
+import { loadFaceModel } from './watch/watch'
 
 type Props = { invitation: Invitation; onJoin: () => void; joining: boolean; error: string }
 
@@ -28,6 +29,7 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
     setRefused(false)
     setAsking(true)
     try {
+      void loadFaceModel().catch(() => {}) // the call goes on without it
       setStream(await navigator.mediaDevices.getUserMedia({ audio: true, video: true }))
     } catch {
       setRefused(true)
@@ -64,6 +66,10 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
             <li>You'll talk with an AI interviewer, not a person, for about {minutes} minutes.</li>
             <li>Speak naturally. Pause to think, or interrupt it if you need to.</li>
             <li>Your camera stays on during the call.</li>
+            <li>
+              Scanner notes when you look away for long, leave this page, or can't be seen, and when
+              another face appears. A person checks these notes, and they never change your score.
+            </li>
             <li>If you lose the connection, open this link again within a minute.</li>
           </ul>
           {stream ? (
@@ -80,8 +86,8 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
               <label className="consent">
                 <input type="checkbox" required />
                 <span>
-                  I agree that my video, my voice and a transcript are recorded, and that {company}{' '}
-                  can see them.
+                  I agree that my video, my voice, a transcript and these notes are saved, and that{' '}
+                  {company} can see them.
                 </span>
               </label>
               <button className="button" disabled={joining}>
