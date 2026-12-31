@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
-import { useCountdown } from './useCountdown'
+import { toTurns } from './interview/turns'
+import { useCountdown } from './interview/useCountdown'
 
 const { session, listeners } = vi.hoisted(() => {
   const listeners = new Set<() => void>()
@@ -19,7 +21,7 @@ const { session, listeners } = vi.hoisted(() => {
   }
 })
 
-vi.mock('@livekit/components-styles', () => ({}))
+vi.mock('./interview/useMicrophoneLevel', () => ({ useMicrophoneLevel: () => 0 }))
 vi.mock('@livekit/components-react', () => ({
   useSession: () => session,
   useSessionContext: () => session,
@@ -27,18 +29,33 @@ vi.mock('@livekit/components-react', () => ({
   useAgent: () => ({ state: 'listening', attributes: { interview_seconds: '240' } }),
   SessionProvider: ({ children }: { children: React.ReactNode }) => children,
   RoomAudioRenderer: () => null,
-  BarVisualizer: () => null,
+  useTrackVolume: () => 0,
+  useTrackToggle: () => ({ buttonProps: {}, enabled: true }),
   VideoTrack: () => null,
-  TrackToggle: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
 }))
 
 const getUserMedia = vi.fn()
+const stopTrack = vi.fn()
+
+function open(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+async function joinInterview() {
+  open('/interview')
+  fireEvent.click(await screen.findByText('Turn on camera and microphone'))
+  fireEvent.click(await screen.findByText('Join interview'))
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
   session.start.mockResolvedValue(undefined)
-  getUserMedia.mockResolvedValue({ getTracks: () => [] })
+  getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] })
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
 })
 
@@ -50,38 +67,37 @@ afterEach(() => {
 
 test('does not start an interview when the camera is refused', async () => {
   getUserMedia.mockRejectedValue(new DOMException('denied', 'NotAllowedError'))
-  render(<App />)
-  fireEvent.click(screen.getByText('Join interview'))
-  expect((await screen.findByRole('alert')).textContent).toContain('allow your camera')
+  open('/interview')
+  fireEvent.click(await screen.findByText('Turn on camera and microphone'))
+  expect((await screen.findByRole('alert')).textContent).toContain('Allow both')
+  expect(screen.queryByText('Join interview')).toBeNull()
   expect(session.start).not.toHaveBeenCalled()
 })
 
 test('joins with camera and microphone and shows the time left', async () => {
-  render(<App />)
-  fireEvent.click(screen.getByText('Join interview'))
+  await joinInterview()
   expect((await screen.findByRole('timer')).textContent).toBe('4:00 left')
   const { tracks } = session.start.mock.calls[0][0]
   expect(tracks.camera.enabled).toBe(true)
   expect(tracks.microphone.enabled).toBe(true)
+  expect(stopTrack).toHaveBeenCalled() // the preview releases the camera
 })
 
 test('hangs up and explains when the call cannot start', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   session.start.mockRejectedValue(new Error('503'))
-  render(<App />)
-  fireEvent.click(screen.getByText('Join interview'))
+  await joinInterview()
   expect((await screen.findByRole('alert')).textContent).toContain('Could not start')
   expect(session.end).toHaveBeenCalled()
 })
 
 test('shows the finished page when the interviewer ends the call, then allows another', async () => {
-  render(<App />)
-  fireEvent.click(screen.getByText('Join interview'))
+  await joinInterview()
   await screen.findByRole('timer')
   act(() => listeners.forEach((listener) => listener()))
   expect(screen.getByText('Interview finished')).toBeTruthy()
   fireEvent.click(screen.getByText('Start another interview'))
-  expect(screen.getByText('Join interview')).toBeTruthy()
+  expect(screen.getByText('Turn on camera and microphone')).toBeTruthy()
 })
 
 test('countdown starts when the total is known and stops at zero', () => {
@@ -95,4 +111,36 @@ test('countdown starts when the total is known and stops at zero', () => {
   expect(result.current).toBe(1)
   act(() => vi.advanceTimersByTime(5000))
   expect(result.current).toBe(0)
+})
+
+test('home page leads to the interview', async () => {
+  open('/')
+  fireEvent.click(screen.getAllByText('Try a live interview')[0])
+  expect(await screen.findByText('Ready for your interview?')).toBeTruthy()
+})
+
+test('example report highlights the words behind the chosen score', () => {
+  open('/')
+  fireEvent.click(screen.getByText('Takes ownership'))
+  expect(document.querySelector('mark')?.textContent).toBe('I owned the fix.')
+  fireEvent.click(screen.getByText('Weighs alternatives'))
+  expect(document.querySelector('mark')).toBeNull()
+  expect(screen.getByRole('status').textContent).toContain('no score instead of a guess')
+})
+
+test('unknown addresses show a helpful page', () => {
+  open('/nope')
+  expect(screen.getByText("This page doesn't exist")).toBeTruthy()
+})
+
+test('transcript joins the pieces of one answer', () => {
+  const turns = toTurns([
+    { id: '1', type: 'agentTranscript', message: 'Are you ready?' },
+    { id: '2', type: 'userTranscript', message: 'Yes.' },
+    { id: '3', type: 'userTranscript', message: 'I am ready.' },
+  ])
+  expect(turns).toEqual([
+    { id: '1', speaker: 'Interviewer', text: 'Are you ready?' },
+    { id: '2', speaker: 'You', text: 'Yes. I am ready.' },
+  ])
 })

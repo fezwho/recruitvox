@@ -1,0 +1,321 @@
+.interview {
+  min-height: 100dvh;
+  color: #fff;
+  background: var(--petrol-deep);
+  color-scheme: dark;
+}
+
+.interview .logo-tile {
+  fill: #1d515c;
+}
+
+.interview a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.interview .button.primary {
+  color: var(--ink);
+}
+
+.interview [role='alert'] {
+  color: var(--alert);
+}
+
+.bar {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.25rem;
+  padding: 0.75rem clamp(1rem, 3vw, 1.75rem);
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 1rem;
+  text-align: center;
+  color: #c4d8da;
+  background: var(--petrol);
+}
+
+.tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* People expect to see themselves as in a mirror. */
+  transform: scaleX(-1);
+}
+
+.button.quiet {
+  color: #fff;
+  background: #1a434c;
+}
+
+.button.quiet:hover {
+  background: #26565f;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+/* Before the call */
+.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(1.75rem, 4vw, 4rem);
+  align-items: center;
+  max-width: 78rem;
+  min-height: calc(100dvh - 8.5rem);
+  margin-inline: auto;
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 2rem;
+}
+
+.preview {
+  aspect-ratio: 4 / 3;
+}
+
+.lobby-info {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: start;
+}
+
+.lobby-info h1 {
+  font-size: clamp(2rem, 4vw, 2.9rem);
+}
+
+.lobby-info ul {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  color: #d3e4e5;
+}
+
+.lobby-info li::marker {
+  color: var(--marker);
+}
+
+.mic {
+  display: grid;
+  gap: 0.6rem;
+  width: 100%;
+  color: #d3e4e5;
+}
+
+.mic meter {
+  appearance: none;
+  width: 100%;
+  height: 0.6rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: #1a434c;
+}
+
+.mic meter::-webkit-meter-inner-element,
+.mic meter::-webkit-meter-bar {
+  display: block;
+  height: 100%;
+  border: 0;
+  background: #1a434c;
+}
+
+.mic meter::-webkit-meter-optimum-value {
+  background: var(--marker);
+  transition: inline-size 0.1s linear;
+}
+
+.mic meter::-moz-meter-bar {
+  background: var(--marker);
+}
+
+/* During the call */
+.room {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.room [role='timer'] {
+  padding: 0.35rem 0.9rem;
+  border-radius: 2rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: var(--petrol);
+}
+
+.room [role='timer'].ending {
+  color: var(--ink);
+  background: var(--marker);
+}
+
+.room main {
+  display: grid;
+  grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(19rem, 25rem);
+  gap: 1rem;
+  padding-inline: clamp(1rem, 3vw, 1.75rem);
+}
+
+.stage {
+  grid-row: 1 / -1;
+  align-content: center;
+  gap: 2.5rem;
+  font-size: 1.1875rem;
+}
+
+.voice {
+  --bar: clamp(1.1rem, 2.6vw, 2rem);
+
+  display: grid;
+  gap: calc(var(--bar) * 0.4);
+  width: calc(var(--bar) * 4.4);
+}
+
+.voice span {
+  justify-self: start;
+  width: 71%;
+  height: var(--bar);
+  border-radius: var(--bar);
+  background: #fff;
+  transition:
+    width 0.12s ease-out,
+    opacity 0.3s;
+}
+
+.voice span:first-child {
+  justify-self: end;
+}
+
+.voice span:nth-child(2) {
+  width: 100%;
+  background: var(--marker);
+}
+
+.voice:not([data-state='speaking']) span {
+  opacity: 0.55;
+}
+
+.voice[data-state='speaking'] span {
+  width: calc(40% + var(--volume) * 31%);
+}
+
+.voice[data-state='speaking'] span:nth-child(2) {
+  width: calc(55% + var(--volume) * 45%);
+}
+
+.voice[data-state='thinking'] span {
+  animation: think 1.2s ease-in-out infinite;
+}
+
+.voice[data-state='thinking'] span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.voice[data-state='thinking'] span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes think {
+  50% {
+    opacity: 1;
+  }
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 1rem;
+  color: var(--ink);
+  background: #fff;
+}
+
+.transcript h2 {
+  padding: 1rem 1.25rem 0.6rem;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+}
+
+.transcript ol {
+  flex: 1;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  overflow-y: auto;
+  padding: 0 1.25rem 1.25rem;
+  list-style: none;
+}
+
+.transcript strong {
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.transcript .you p {
+  font: 400 1.1875rem/1.45 'Newsreader Variable', Georgia, serif;
+}
+
+.transcript .empty {
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.toggle[data-on='false'] {
+  color: var(--ink);
+  background: #fff;
+}
+
+.button.leave {
+  background: #b3372a;
+}
+
+.button.leave:hover {
+  background: #cb4537;
+}
+
+@media (max-width: 52rem) {
+  .lobby {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .room main {
+    grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 3fr) minmax(0, 2fr);
+    gap: 0.75rem;
+  }
+
+  .stage {
+    grid-row: 1;
+    gap: 1.25rem;
+    padding: 0.5rem;
+    font-size: 1rem;
+  }
+
+  .transcript {
+    grid-column: 1 / -1;
+  }
+
+  .controls .button {
+    padding-inline: 0.9rem;
+    font-size: 0.9375rem;
+  }
+}

@@ -1,0 +1,315 @@
+.home > header {
+  color: #fff;
+  background: var(--petrol);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 1.25rem;
+}
+
+.home > header .logo-tile {
+  fill: #1d515c;
+}
+
+.home nav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.home nav a {
+  padding-block: 0.6rem;
+  text-decoration: none;
+  color: #d3e4e5;
+}
+
+.home nav a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.hero {
+  overflow: clip;
+  color: #fff;
+  background: linear-gradient(var(--petrol), #0f3d47);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: center;
+  padding-block: clamp(2rem, 5vw, 4.5rem) clamp(3rem, 7vw, 6rem);
+}
+
+.hero h1 {
+  font-size: clamp(2.6rem, 5.6vw, 4.25rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+.hero > div > p {
+  max-width: 34rem;
+  margin-block: 1.4rem 2rem;
+  font-size: 1.1875rem;
+  color: #d3e4e5;
+}
+
+.hero > div > .hint {
+  margin-block: 0.9rem 0;
+  font-size: 0.9375rem;
+}
+
+.report {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 1rem;
+  color: var(--ink);
+  background: #fff;
+  box-shadow: 0 2rem 4rem -1.5rem rgb(3 18 22 / 70%);
+}
+
+.report figcaption,
+.report-note {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.report-quotes {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1.1rem 1.4rem;
+}
+
+.asked {
+  color: var(--muted);
+}
+
+.said {
+  font: 400 1.3125rem/1.5 'Newsreader Variable', Georgia, serif;
+}
+
+mark {
+  color: inherit;
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat left / 100% 100%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: highlight 0.55s ease-out;
+}
+
+@keyframes highlight {
+  from {
+    background-size: 0 100%;
+  }
+}
+
+.report-scores {
+  display: grid;
+  border-top: 1px solid #d5e0e0;
+}
+
+.report-scores button {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid #d5e0e0;
+  text-align: start;
+  background: none;
+}
+
+.report-scores button:hover {
+  background: #f2f7f7;
+}
+
+.report-scores button[aria-pressed='true'] {
+  font-weight: 650;
+  background: var(--mist);
+}
+
+.report-scores button span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-note {
+  min-height: 3em;
+  margin-top: 0.9rem;
+}
+
+.home h2 {
+  font-size: clamp(1.9rem, 4vw, 2.75rem);
+}
+
+#how {
+  padding-block: clamp(3.5rem, 8vw, 6.5rem);
+}
+
+.lead {
+  margin-top: 0.9rem;
+  color: var(--muted);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 3rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* One line runs through all four steps, because they happen in order. */
+.steps li {
+  position: relative;
+  padding-top: 1.75rem;
+}
+
+.steps li::before {
+  content: '';
+  position: absolute;
+  inset: 0 -2rem auto 0;
+  height: 5px;
+  background: var(--petrol);
+}
+
+.steps li:nth-child(2)::before {
+  background: var(--marker);
+}
+
+.steps li:last-child::before {
+  right: 0;
+}
+
+.steps h3 {
+  margin-bottom: 0.6rem;
+  font-size: 1.25rem;
+}
+
+.steps p {
+  color: var(--muted);
+}
+
+.fairness {
+  background: var(--mist);
+}
+
+.fairness .band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 2rem 4rem;
+  padding-block: clamp(3.5rem, 8vw, 6rem);
+}
+
+.fairness dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 0.25rem 2rem;
+  padding-block: 1.35rem;
+  border-top: 1px solid #b9cfcf;
+}
+
+.fairness dt {
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.closing {
+  position: relative;
+  overflow: clip;
+  color: #fff;
+  background: var(--petrol);
+}
+
+.closing .band {
+  position: relative;
+  z-index: 1;
+  padding-block: clamp(3.5rem, 8vw, 6.5rem);
+}
+
+.closing p {
+  max-width: 30rem;
+  margin-block: 0.9rem 1.75rem;
+  color: #d3e4e5;
+}
+
+/* The logo, large and running off the edge. */
+.closing-bars {
+  position: absolute;
+  inset: 0 -4rem 0 58%;
+  display: grid;
+  gap: 1.75rem;
+  align-content: center;
+}
+
+.closing-bars span {
+  width: 71%;
+  height: 4.5rem;
+  border-radius: 4.5rem;
+  background: #1d515c;
+}
+
+.closing-bars span:first-child {
+  justify-self: end;
+}
+
+.closing-bars span:nth-child(2) {
+  width: 100%;
+  background: var(--marker);
+}
+
+.home > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: center;
+  padding-block: 1.75rem;
+  border-top: 1px solid #d5e0e0;
+  font-size: 0.9375rem;
+}
+
+.home > footer p {
+  margin-inline-end: auto;
+  color: var(--muted);
+}
+
+.home > footer a {
+  padding-block: 0.6rem;
+  color: inherit;
+}
+
+@media (max-width: 56rem) {
+  .hero,
+  .fairness .band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .steps li:nth-child(2)::before {
+    right: 0;
+  }
+
+  .closing-bars {
+    display: none;
+  }
+}
+
+@media (max-width: 34rem) {
+  .steps,
+  .fairness dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps li::before {
+    right: 0;
+  }
+
+  .home nav {
+    gap: 1.25rem;
+    font-size: 0.9375rem;
+  }
+}

@@ -4,6 +4,8 @@ An AI video interviewer for companies. A company posts a job and approves the qu
 
 **Status:** early development. You can hold a short video call with the AI interviewer. Company accounts, question approval and reports are not built yet.
 
+![The Scanner home page, with an example report that highlights the words behind a score](docs/home.png)
+
 ## Structure
 
 | Folder | What it is |
