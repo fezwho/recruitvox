@@ -2,11 +2,6 @@
   text-decoration: none;
 }
 
-.interview [role='alert'] {
-  padding-inline-start: 0.9rem;
-  border-inline-start: 2px solid var(--ink);
-}
-
 .bar {
   display: flex;
   gap: 1rem;
@@ -24,7 +19,7 @@
   border-radius: 8px;
   text-align: center;
   color: var(--muted);
-  background: var(--soft);
+  background: var(--surface);
 }
 
 .tile video {
@@ -35,12 +30,6 @@
   object-fit: cover;
   /* People expect to see themselves as in a mirror. */
   transform: scaleX(-1);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
 }
 
 /* Before the call */
@@ -117,7 +106,7 @@
 }
 
 .room [role='timer'].ending {
-  color: #fff;
+  color: var(--paper);
   background: var(--ink);
 }
 

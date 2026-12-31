@@ -1,0 +1,96 @@
+import os
+
+# A database of its own, so that tests never touch development data. Set before the app loads.
+TEST_DATABASE = "scanner_test"
+SERVER = "postgresql+psycopg://scanner:scanner@127.0.0.1:5432"
+os.environ["DATABASE_URL"] = f"{SERVER}/{TEST_DATABASE}"
+
+import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.db import engine, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+
+PASSWORD = "correct horse battery"
+
+
+@pytest.fixture(scope="session")
+def migrated_database():
+    """Built from scratch by the real migrations, so they are tested too."""
+    server = create_engine(f"{SERVER}/scanner", isolation_level="AUTOCOMMIT")
+    with server.connect() as connection:
+        connection.execute(text(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)"))
+        connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
+    server.dispose()
+    command.upgrade(Config("alembic.ini"), "head")
+
+
+@pytest.fixture
+def db(migrated_database):
+    """Everything a test writes is undone afterwards, even what the app commits."""
+    with engine.connect() as connection:
+        transaction = connection.begin()
+
+        def new_session() -> Session:
+            return Session(connection, join_transaction_mode="create_savepoint")
+
+        def one_per_request():
+            with new_session() as session:
+                yield session
+
+        app.dependency_overrides[get_db] = one_per_request
+        with new_session() as session:
+            yield session
+        app.dependency_overrides.clear()
+        transaction.rollback()
+
+
+def browser() -> TestClient:
+    """A separate visitor with their own cookies."""
+    return TestClient(app, base_url="https://testserver")
+
+
+def sign_up(company: str, email: str) -> TestClient:
+    client = browser()
+    response = client.post(
+        "/api/signup",
+        json={"company_name": company, "name": "Owner", "email": email, "password": PASSWORD},
+    )
+    assert response.status_code == 201, response.text
+    return client
+
+
+def add_teammate(owner: TestClient, role: str, email: str) -> TestClient:
+    invite = owner.post("/api/invites", json={"email": email, "role": role})
+    assert invite.status_code == 201, invite.text
+    client = browser()
+    joined = client.post(
+        "/api/join", json={"token": invite.json()["token"], "name": role, "password": PASSWORD}
+    )
+    assert joined.status_code == 201, joined.text
+    return client
+
+
+@pytest.fixture
+def owner(db):
+    return sign_up("Harbor", "owner@harbor.com")
+
+
+@pytest.fixture
+def recruiter(owner):
+    return add_teammate(owner, "recruiter", "recruiter@harbor.com")
+
+
+@pytest.fixture
+def viewer(owner):
+    return add_teammate(owner, "viewer", "viewer@harbor.com")
+
+
+@pytest.fixture
+def stranger(db):
+    """The owner of a different company."""
+    return sign_up("Rival", "owner@rival.com")

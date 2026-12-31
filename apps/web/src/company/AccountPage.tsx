@@ -1,0 +1,35 @@
+import type { ReactNode } from 'react'
+import { Form, Link, useActionData, useNavigation } from 'react-router'
+import Logo from '../Logo'
+import ThemeToggle from '../ThemeToggle'
+import './company.css'
+
+type Props = { title: string; button: string; children: ReactNode; footer?: ReactNode }
+
+/** The shared frame of the log in, sign up and join pages. */
+export default function AccountPage({ title, button, children, footer }: Props) {
+  const result = useActionData() as { error: string } | undefined
+  const busy = useNavigation().state !== 'idle'
+  return (
+    <>
+      <title>{`${title} | Scanner`}</title>
+      <header className="company-bar">
+        <Link to="/" aria-label="Scanner home page" className="logo">
+          <Logo />
+        </Link>
+        <ThemeToggle />
+      </header>
+      <main className="account">
+        <h1>{title}</h1>
+        <Form method="post" className="form">
+          {children}
+          {result ? <p role="alert">{result.error}</p> : null}
+          <button className="button" disabled={busy}>
+            {button}
+          </button>
+        </Form>
+        {footer}
+      </main>
+    </>
+  )
+}

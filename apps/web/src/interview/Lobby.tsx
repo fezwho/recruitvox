@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import Logo from '../Logo'
+import ThemeToggle from '../ThemeToggle'
 import { useMicrophoneLevel } from './useMicrophoneLevel'
 
 /**
@@ -38,6 +39,7 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
         <Link to="/" aria-label="Scanner home page">
           <Logo />
         </Link>
+        <ThemeToggle />
       </header>
       <main className="lobby">
         <div className="preview tile">

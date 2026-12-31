@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "HTTP API for Scanner"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "alembic~=1.20",
+    "argon2-cffi~=25.1",
+    "email-validator~=2.4",
     "fastapi~=0.170",
     "livekit-api>=2.1.0",
     "psycopg[binary]~=3.3",

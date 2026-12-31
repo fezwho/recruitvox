@@ -1,31 +1,40 @@
-import { lazy, Suspense } from 'react'
-import { Link, Route, Routes } from 'react-router'
+import { Outlet, type RouteObject } from 'react-router'
+import { COMPANY_ROUTE, logOut } from './company/session'
+import ErrorPage from './ErrorPage'
 import Home from './Home'
 
-// The call needs LiveKit's large video library, so only load it on that page.
-const InterviewPage = lazy(() => import('./interview/InterviewPage'))
-
-export default function App() {
-  return (
-    <Suspense fallback={<div className="page-loading" role="status">Loading…</div>}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/interview" element={<InterviewPage />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </Suspense>
-  )
-}
-
-function NotFound() {
-  return (
-    <main className="message">
-      <title>Page not found | Scanner</title>
-      <h1>This page doesn't exist</h1>
-      <p>The link may be old or mistyped.</p>
-      <Link className="button" to="/">
-        Go to the home page
-      </Link>
-    </main>
-  )
-}
+// Pages other than the home page load when they are opened. The call page is the largest,
+// because it needs LiveKit's video library.
+export const routes: RouteObject[] = [
+  {
+    Component: Outlet,
+    ErrorBoundary: ErrorPage,
+    HydrateFallback: () => (
+      <div className="page-loading" role="status">
+        Loading…
+      </div>
+    ),
+    children: [
+      { path: '/', Component: Home },
+      {
+        path: '/interview',
+        lazy: async () => ({ Component: (await import('./interview/InterviewPage')).default }),
+      },
+      { path: '/login', lazy: () => import('./company/LogIn') },
+      { path: '/signup', lazy: () => import('./company/SignUp') },
+      { path: '/join', lazy: () => import('./company/Join') },
+      { path: '/logout', action: logOut },
+      {
+        id: COMPANY_ROUTE,
+        lazy: () => import('./company/Company'),
+        children: [
+          { path: '/jobs', lazy: () => import('./company/Jobs') },
+          { path: '/jobs/new', lazy: () => import('./company/JobForm') },
+          { path: '/jobs/:jobId', lazy: () => import('./company/JobPage') },
+          { path: '/jobs/:jobId/edit', lazy: () => import('./company/JobForm') },
+          { path: '/team', lazy: () => import('./company/Team') },
+        ],
+      },
+    ],
+  },
+]

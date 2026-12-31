@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import App from './App'
+import { routes } from './App'
 import { toTurns } from './interview/turns'
 import { useCountdown } from './interview/useCountdown'
 
@@ -38,11 +38,7 @@ const getUserMedia = vi.fn()
 const stopTrack = vi.fn()
 
 function open(path: string) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
 }
 
 async function joinInterview() {
@@ -115,7 +111,7 @@ test('countdown starts when the total is known and stops at zero', () => {
 
 test('home page leads to the interview', async () => {
   open('/')
-  fireEvent.click(screen.getAllByText('Try a live interview')[0])
+  fireEvent.click(screen.getByText('Try a 4-minute interview'))
   expect(await screen.findByText('Ready for your interview?')).toBeTruthy()
 })
 
