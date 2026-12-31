@@ -59,6 +59,13 @@ def test_questions_for_everyone(job):
     check(draft_questions(job), 4)
 
 
+def test_one_more_question_is_about_something_else(job):
+    first = "Tell me how you cut the checkout response time at Brightcart."
+    questions = draft_questions(job, CV, written=[first])
+    check(questions, 1)
+    assert "checkout" not in questions[0].text.lower()
+
+
 @pytest.mark.parametrize("attempt", range(3))
 def test_questions_for_one_cv(job, attempt):
     questions = draft_questions(job, CV)

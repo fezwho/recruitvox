@@ -5,14 +5,14 @@ import {
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
 } from 'react-router'
-import { api, type Invite, type Me, type Member, type SentLink } from '../api'
+import { api, type Delivery, type Invite, type Me, type Member, type SentLink } from '../api'
 import Field from './Field'
 import { day, ROLES } from './options'
 import SecretLink from './SecretLink'
 import { attempt, load, useMe } from './session'
 
 type TeamData = { members: Member[]; invites: Invite[] }
-type Result = { error?: string; link?: string; emailed?: boolean; email?: string } | undefined
+type Result = { error?: string; link?: string; emailed?: Delivery; email?: string } | undefined
 
 export async function loader({ request }: LoaderFunctionArgs): Promise<TeamData> {
   const me = load<Me>('/me', request)
@@ -144,11 +144,9 @@ function InviteForm() {
       {link ? (
         <SecretLink
           link={link}
-          label={`${
-            fetcher.data?.emailed
-              ? `We emailed this link to ${fetcher.data.email}.`
-              : "We couldn't send the email. Copy this link and send it to them yourself."
-          } It works once, for 7 days, and we can't show it again.`}
+          emailed={fetcher.data?.emailed}
+          to={fetcher.data?.email ?? 'them'}
+          note="It works once, for 7 days, and we can't show it again."
         />
       ) : null}
     </section>

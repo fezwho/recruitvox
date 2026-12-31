@@ -21,7 +21,12 @@ export function Component() {
         <Link to={`/jobs/${job.id}`}>{job.title}</Link>
         <h1>Questions for every candidate</h1>
       </div>
-      <QuestionSet questions={job.questions} approved={job.approved} draftFrom="the job" />
+      <QuestionSet
+        path={`/jobs/${job.id}`}
+        questions={job.questions}
+        approved={job.approved}
+        draftFrom="the job"
+      />
     </>
   )
 }

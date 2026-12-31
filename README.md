@@ -33,7 +33,7 @@ INTERVIEWER_KEY=<output of: python -c "import secrets; print(secrets.token_urlsa
 
 Then start everything with `npm run dev` and open http://localhost:5173. Interviews are cut to 4 minutes to save LiveKit credits. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to change that.
 
-Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one.
+Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one. Restart `npm run dev` after every change to `.env.local`, because Scanner only reads it when it starts.
 
 ## Test
 
@@ -49,6 +49,8 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 
 - The API reads the text from a PDF or Word file. It checks what the file really is, how large it unpacks, and gives a reason when it can't be read, such as a scan or a password.
 - A language model drafts questions with notes on what a good answer shows. The answer must fit a fixed JSON structure, and the model is told never to ask about private topics such as age, health or family.
+- The first draft fits the length of the interview. After that, AI can write one question at a time next to the others.
+- The interviewer takes turns between the job's questions and the candidate's own, so a short interview reaches both. The candidate's page shows this order and how many questions fit into the time.
 - The CV and job are passed to the model as information, not instructions. The live tests use a CV that contains private details and an attempt to change the rules.
 - A candidate is ready only when a person has approved both the job's questions and the candidate's own. Changing a question or the job removes the approval.
 - Files are kept in `storage/`, which Git ignores, under names the server chooses. Only the company that uploaded a CV can download it.

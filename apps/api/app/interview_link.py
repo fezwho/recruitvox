@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from app import rooms, storage
 from app.config import settings
 from app.models import Interview, InterviewState, Moment, MomentKind, Recording
+from app.plan import interview_seconds
 from app.schemas import Input, Output
 from app.security import Bearer, Db, hash_token
 
@@ -86,10 +87,6 @@ def linked_interview(token: Bearer, db: Db) -> Interview:
 LinkedInterview = Annotated[Interview, Depends(linked_interview)]
 
 
-def interview_seconds(interview: Interview) -> int:
-    return min(interview.minutes * 60, settings.max_interview_seconds)
-
-
 @router.get("")
 def open_link(interview: LinkedInterview) -> Invitation:
     # Only what the candidate may know. The questions and notes in the brief stay here.
@@ -98,7 +95,7 @@ def open_link(interview: LinkedInterview) -> Invitation:
         company=brief["company"],
         role=brief["role"],
         candidate=brief["candidate"],
-        minutes=round(interview_seconds(interview) / 60),
+        minutes=round(interview_seconds(interview.minutes) / 60),
         state=interview.state,
     )
 

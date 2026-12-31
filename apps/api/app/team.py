@@ -46,7 +46,7 @@ class NewInvite(Input):
 
 class CreatedInvite(Invite):
     token: str  # shown once, because only its hash is stored
-    emailed: bool
+    emailed: mail.Delivery
 
 
 class RoleChange(Input):

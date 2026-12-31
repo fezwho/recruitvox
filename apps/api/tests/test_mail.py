@@ -24,7 +24,7 @@ def secret(message, page):
 
 def test_the_candidate_gets_the_link_by_email(owner, candidate, mailbox):  # noqa: F811
     created = owner.post(f"{candidate}/interview", json={"days": 7}).json()
-    assert created["emailed"] is True
+    assert created["emailed"] == "caught"  # Mailpit took it, so nobody got it
     [message] = mailbox.messages
     assert message["To"] == owner.get(candidate).json()["email"]
     assert message["Reply-To"] == "owner@harbor.com"
@@ -37,7 +37,7 @@ def test_the_candidate_gets_the_link_by_email(owner, candidate, mailbox):  # noq
 
 
 def test_an_invited_teammate_gets_the_link_by_email(owner, mailbox):
-    assert invite(owner, "new@harbor.com").json()["emailed"] is True
+    assert invite(owner, "new@harbor.com").json()["emailed"] == "caught"
     [message] = mailbox.messages
     assert message["To"] == "new@harbor.com"
     preview = browser().post("/api/join/preview", json={"token": secret(message, "join")})
@@ -51,7 +51,7 @@ def test_a_broken_mail_server_still_leaves_a_working_link(owner, mailbox, caplog
     mailbox.broken = error
     created = invite(owner)
     assert created.status_code == 201
-    assert created.json()["emailed"] is False
+    assert created.json()["emailed"] == "failed"
     token = created.json()["token"]
     assert browser().post("/api/join/preview", json={"token": token}).status_code == 200
     assert "Could not send an email" in caplog.text
@@ -88,8 +88,7 @@ def test_the_password_is_only_sent_over_an_encrypted_connection(owner, mailbox, 
     monkeypatch.setattr(settings, "smtp_port", 587)
     monkeypatch.setattr(settings, "smtp_username", "scanner@example.com")
     monkeypatch.setattr(settings, "smtp_password", "app-password")
-    monkeypatch.setattr(settings, "mail_from", "")
-    invite(owner)
+    assert invite(owner).json()["emailed"] == "sent"
     assert mailbox.steps == [
         "smtp.example.com:587",
         "encrypted",

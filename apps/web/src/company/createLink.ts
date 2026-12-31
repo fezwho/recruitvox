@@ -1,7 +1,7 @@
-import { api, type SentLink } from '../api'
+import { api, type Delivery, type SentLink } from '../api'
 import { attempt } from './session'
 
-export type LinkResult = { error?: string; link?: string; emailed?: boolean } | undefined
+export type LinkResult = { error?: string; link?: string; emailed?: Delivery } | undefined
 
 /** The action behind InterviewStatus. */
 export function createLink(path: string, days: number) {

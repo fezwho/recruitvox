@@ -28,12 +28,20 @@ const CANDIDATE = {
   approved: false,
   ready: false,
   interview: null as object | null,
-  job: { id: 'job-1', title: 'Backend Developer', approved: true },
+  job: { id: 'job-1', title: 'Backend Developer', interview_minutes: 20, approved: true },
   cv_text: 'Moved one application to six services.',
   questions: [
     { text: 'Why six services?', good_answer: 'Trade-offs.' },
     { text: 'What broke?', good_answer: 'One incident.' },
   ],
+  plan: {
+    minutes: 4,
+    questions: [
+      { text: 'Asked of everyone', good_answer: '' },
+      { text: 'Asked of Alex', good_answer: '' },
+    ],
+    fits: 1,
+  },
 }
 
 const INVITED = { state: 'invited', expires_at: '2027-01-10T12:00:00Z', finished_at: null }
@@ -245,6 +253,42 @@ test('approving sends exactly what is on the screen, in that order', async () =>
   })
 })
 
+test('AI can write one more question next to the ones on the screen', async () => {
+  answers['POST /candidates/alex/questions/draft-one'] = [503, { detail: 'Please try again.' }]
+  open('/jobs/job-1/candidates/alex')
+  await screen.findByLabelText('Question 1')
+  type('Question 1', 'Why not five?')
+  expect(screen.queryByText('Draft with AI')).toBeNull()
+  fireEvent.click(screen.getByText('Add a question'))
+  fireEvent.click(screen.getByText('Draft with AI'))
+  expect((await screen.findByRole('alert')).textContent).toBe('Please try again.')
+
+  const drafted = { text: 'Who used it?', good_answer: 'A real user.' }
+  answers['POST /candidates/alex/questions/draft-one'] = [200, drafted]
+  fireEvent.click(screen.getByText('Draft with AI'))
+  expect(await screen.findByDisplayValue('Who used it?')).toBe(screen.getByLabelText('Question 3'))
+  expect(bodyOf('POST /candidates/alex/questions/draft-one')).toEqual({
+    written: ['Why not five?', 'What broke?'],
+  })
+  expect(screen.queryByRole('alert')).toBeNull()
+  // What was typed is still there, and nothing was saved yet.
+  expect(screen.getByDisplayValue('Why not five?')).toBeTruthy()
+  expect(bodyOf('PUT /candidates/alex/questions')).toBeUndefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Approve questions' }))
+  await waitFor(() =>
+    expect(bodyOf('PUT /candidates/alex/questions')).toMatchObject({
+      questions: [{ text: 'Why not five?' }, { text: 'What broke?' }, drafted],
+    }),
+  )
+})
+
+test('a candidate page shows every question, and which ones may not fit', async () => {
+  open('/jobs/job-1/candidates/alex')
+  expect(await screen.findByText(/limited to 4 for now. That is enough for about 1/)).toBeTruthy()
+  expect(screen.getByText('Asked of everyone').className).toBe('')
+  expect(screen.getByText('Asked of Alex').className).toBe('muted')
+})
+
 test('a failed save keeps the edits', async () => {
   answers['PUT /candidates/alex/questions'] = [500]
   open('/jobs/job-1/candidates/alex')
@@ -272,7 +316,10 @@ test('leaving with unsaved questions asks first', async () => {
 test('a ready candidate is emailed a link that is shown once', async () => {
   const ready = { ...CANDIDATE, approved: true, ready: true }
   answers['GET /candidates/alex'] = [200, ready]
-  answers['POST /candidates/alex/interview'] = [201, { ...INVITED, token: 'secret', emailed: true }]
+  answers['POST /candidates/alex/interview'] = [
+    201,
+    { ...INVITED, token: 'secret', emailed: 'sent' },
+  ]
   open('/jobs/job-1/candidates/alex')
   fireEvent.change(await screen.findByLabelText('Link works for'), { target: { value: '14' } })
   answers['GET /candidates/alex'] = [200, { ...ready, interview: INVITED }]
@@ -308,8 +355,8 @@ test('a line of the transcript plays the recording from that moment', async () =
       finished_at: '2027-01-05T10:04:00Z',
       transcript: [
         { speaker: 'interviewer', text: 'Hello Alex.', at: '2027-01-05T10:00:02Z' },
-        { speaker: 'candidate', text: 'I split it up.', at: '2027-01-05T10:00:32Z' },
         { speaker: 'candidate', text: 'Back again.', at: '2027-01-05T10:02:10Z' },
+        { speaker: 'candidate', text: 'I split it up.', at: '2027-01-05T10:00:32Z' },
       ],
       recordings: [
         { id: 'one', started_at: '2027-01-05T10:00:00Z' },
@@ -322,10 +369,14 @@ test('a line of the transcript plays the recording from that moment', async () =
   open('/jobs/job-1/candidates/alex/interview')
   const first = (await screen.findByLabelText('Recording, part 1 of 2')) as HTMLVideoElement
   const second = screen.getByLabelText('Recording, part 2 of 2') as HTMLVideoElement
+  const times = screen.getAllByRole('button', { name: /Play from/ }).map((b) => b.textContent)
+  expect(times).toEqual(['0:40', '0:00', '0:30', '2:08']) // one moment, then the transcript
   fireEvent.click(screen.getByRole('button', { name: 'Play from 0:30' }))
   expect(first.currentTime).toBe(32)
+  expect(first.className).toBe('pinned')
   fireEvent.click(screen.getByRole('button', { name: 'Play from 2:08' }))
   expect(second.currentTime).toBe(10)
+  expect([first.className, second.className]).toEqual(['', 'pinned'])
   expect(screen.getByText('for 8 seconds').closest('li')!.textContent).toContain('Looked away')
   fireEvent.click(screen.getByRole('button', { name: 'Play from 0:40' }))
   expect(first.currentTime).toBe(42)
@@ -336,7 +387,7 @@ test('a line of the transcript plays the recording from that moment', async () =
 })
 
 test.each([
-  [true, 'Nothing stood out.'],
+  [true, /^Nothing stood out/],
   [false, "Scanner couldn't check this video, so please watch it yourself."],
 ])('no moments means little if the video was not checked: %s', async (watched, text) => {
   answers['GET /candidates/alex/interview'] = [
@@ -375,7 +426,7 @@ test('viewers see jobs but no way to change them', async () => {
 })
 
 test('when an email fails, the owner is told to send the invite link', async () => {
-  answers['POST /invites'] = [201, { token: 'secret', emailed: false }]
+  answers['POST /invites'] = [201, { token: 'secret', emailed: 'failed' }]
   open('/team')
   await screen.findByText('Invite someone')
   type('Their work email', 'new@harbor.com')
@@ -384,6 +435,16 @@ test('when an email fails, the owner is told to send the invite link', async () 
   expect(new URL(link.value).pathname).toBe('/join')
   expect(new URL(link.value).hash).toBe('#secret')
   expect(bodyOf('POST /invites')).toEqual({ email: 'new@harbor.com', role: 'recruiter' })
+})
+
+test('nobody is told that an email was sent when it only reached the test inbox', async () => {
+  answers['POST /invites'] = [201, { token: 'secret', emailed: 'caught' }]
+  open('/team')
+  await screen.findByText('Invite someone')
+  type('Their work email', 'new@harbor.com')
+  fireEvent.click(screen.getByText('Email invite'))
+  expect(await screen.findByLabelText(/Nothing was sent to new@harbor.com/)).toBeTruthy()
+  expect(screen.queryByText(/We emailed/)).toBeNull()
 })
 
 test('joining still works after a mistake', async () => {

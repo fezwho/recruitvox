@@ -46,8 +46,15 @@ class JobTitle(Output):
     approved: bool
 
 
+class PlanOut(Output):
+    minutes: int
+    questions: list[Question]
+    fits: int
+
+
 class CandidateOut(CandidateSummary):
     job: JobTitle
+    plan: PlanOut
     cv_text: str
     questions: list[Question]
 

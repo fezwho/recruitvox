@@ -1,15 +1,21 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useBlocker, useFetcher } from 'react-router'
-import type { Question } from '../api'
+import { api, type Question } from '../api'
 import type { QuestionChange, QuestionResult } from './changeQuestions'
-import { useCanEdit } from './session'
+import { attempt, useCanEdit } from './session'
 
 const MAX_QUESTIONS = 15
 
-type Props = { questions: Question[]; approved: boolean; draftFrom: string }
+type Props = {
+  /** Of the job or the candidate in our API. */
+  path: string
+  questions: Question[]
+  approved: boolean
+  draftFrom: string
+}
 
 /** Draft, edit and approve the questions of a job or of one candidate. */
-export default function QuestionSet({ questions, approved, draftFrom }: Props) {
+export default function QuestionSet({ path, questions, approved, draftFrom }: Props) {
   const fetcher = useFetcher<QuestionResult>()
   const canEdit = useCanEdit()
   const [writing, setWriting] = useState(false)
@@ -81,6 +87,7 @@ export default function QuestionSet({ questions, approved, draftFrom }: Props) {
       ) : null}
       <Editor
         key={JSON.stringify(questions)}
+        path={path}
         questions={questions}
         busy={busy}
         saved={fetcher.data?.saved === true}
@@ -112,6 +119,7 @@ export default function QuestionSet({ questions, approved, draftFrom }: Props) {
 }
 
 type EditorProps = {
+  path: string
   questions: Question[]
   busy: boolean
   saved: boolean
@@ -119,7 +127,7 @@ type EditorProps = {
   children: React.ReactNode
 }
 
-function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
+function Editor({ path, questions, busy, saved, onSave, children }: EditorProps) {
   const nextKey = useRef(1000)
   const [items, setItems] = useState(() =>
     (questions.length ? questions : [{ text: '', good_answer: '' }]).map((question, key) => ({
@@ -128,6 +136,8 @@ function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
     })),
   )
   const [unsaved, setUnsaved] = useState(false)
+  const [drafting, setDrafting] = useState<number>() // the key of the question
+  const [draftError, setDraftError] = useState<string>()
   useBlocker(
     ({ currentLocation, nextLocation }) =>
       unsaved &&
@@ -140,20 +150,33 @@ function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
     setUnsaved(true)
   }
 
+  const write = (key: number, change: Partial<Question>) =>
+    setItems((now) => now.map((item) => (item.key === key ? { ...item, ...change } : item)))
+
+  /** Fills an empty question. Straight to the API, because nothing is saved or loaded again. */
+  async function draftOne(key: number) {
+    setDrafting(key)
+    setDraftError(undefined)
+    const written = items.map(({ text }) => text.trim()).filter(Boolean)
+    const result = await attempt<Question | { error: string }>(() =>
+      api<Question>(`${path}/questions/draft-one`, 'POST', { written }),
+    )
+    setDrafting(undefined)
+    if ('error' in result) return setDraftError(result.error)
+    write(key, result)
+    setUnsaved(true)
+  }
+
   function moveUp(index: number) {
     changeItems(items.with(index - 1, items[index]).with(index, items[index - 1]))
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const answers = form.getAll('good_answer')
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
     setUnsaved(false)
     onSave(
-      form
-        .getAll('text')
-        .map((text, index) => ({ text: String(text), good_answer: String(answers[index]) })),
+      items.map(({ text, good_answer }) => ({ text, good_answer })),
       button?.value === 'approve',
     )
   }
@@ -167,10 +190,11 @@ function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
               <label htmlFor={`text-${item.key}`}>Question {index + 1}</label>
               <textarea
                 id={`text-${item.key}`}
-                name="text"
                 rows={2}
                 maxLength={500}
-                defaultValue={item.text}
+                value={item.text}
+                onChange={(event) => write(item.key, { text: event.target.value })}
+                readOnly={drafting === item.key}
                 required
               />
             </div>
@@ -181,13 +205,27 @@ function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
               </label>
               <textarea
                 id={`answer-${item.key}`}
-                name="good_answer"
                 rows={2}
                 maxLength={1000}
-                defaultValue={item.good_answer}
+                value={item.good_answer}
+                onChange={(event) => write(item.key, { good_answer: event.target.value })}
+                readOnly={drafting === item.key}
               />
             </div>
             <div className="actions">
+              {drafting === item.key ? (
+                <span role="status">Writing a question. This takes a few seconds.</span>
+              ) : item.text.trim() || item.good_answer.trim() ? null : (
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Draft question ${index + 1} with AI`}
+                  disabled={drafting !== undefined}
+                  onClick={() => draftOne(item.key)}
+                >
+                  Draft with AI
+                </button>
+              )}
               {index > 0 ? (
                 <button
                   type="button"
@@ -223,6 +261,7 @@ function Editor({ questions, busy, saved, onSave, children }: EditorProps) {
           Add a question
         </button>
       ) : null}
+      {draftError ? <p role="alert">{draftError}</p> : null}
       {children}
       <div className="actions">
         <button className="button" value="approve" disabled={busy}>

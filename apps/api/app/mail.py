@@ -7,9 +7,17 @@ import ssl
 from datetime import datetime
 from email.headerregistry import Address
 from email.message import EmailMessage
+from enum import StrEnum
 
 from app.config import settings
 from app.models import Role
+
+
+class Delivery(StrEnum):
+    sent = "sent"
+    caught = "caught"  # by Mailpit on this computer, so it reached nobody
+    failed = "failed"
+
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +38,7 @@ def send_interview_link(
     until: datetime,
     token: str,
     reply_to: str,
-) -> bool:
+) -> Delivery:
     return _send(
         to=to,
         company=company,
@@ -59,7 +67,7 @@ def send_team_invite(
     token: str,
     invited_by: str,
     reply_to: str,
-) -> bool:
+) -> Delivery:
     return _send(
         to=to,
         company=company,
@@ -86,8 +94,8 @@ def _send(
     action: str,
     link: str,
     after: str,
-) -> bool:
-    """False when the mail server didn't take it. The caller still has the link to pass on."""
+) -> Delivery:
+    """Never raises. When it fails, the caller still has the link to pass on."""
     try:
         message = EmailMessage()
         # A header is one line. A name with a line break could otherwise add headers of its own.
@@ -115,8 +123,9 @@ def _send(
     except (OSError, ValueError) as error:  # OSError includes every error of smtplib
         # Without the message itself, because it holds the secret link.
         log.error("Could not send an email: %s", type(error).__name__)
-        return False
-    return True
+        return Delivery.failed
+    here = settings.smtp_host in ("127.0.0.1", "localhost")
+    return Delivery.caught if here else Delivery.sent
 
 
 def _one_line(text: str) -> str:

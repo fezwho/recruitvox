@@ -36,8 +36,9 @@ export type Invitation = {
   minutes: number
   state: InterviewState
 }
-/** The server emails the link too, and says whether that worked. */
-export type SentLink = { token: string; emailed: boolean }
+/** `caught`: by the test inbox on the developer's computer, so nobody got the email. */
+export type Delivery = 'sent' | 'caught' | 'failed'
+export type SentLink = { token: string; emailed: Delivery }
 export type CandidateSummary = {
   id: string
   name: string
@@ -47,9 +48,11 @@ export type CandidateSummary = {
   interview: InterviewSummary | null
 }
 export type Candidate = CandidateSummary & {
-  job: { id: string; title: string; approved: boolean }
+  job: { id: string; title: string; interview_minutes: number; approved: boolean }
   cv_text: string
   questions: Question[]
+  /** Every question in the order it is asked, and how many of them fit into the time. */
+  plan: { minutes: number; questions: Question[]; fits: number }
 }
 
 export class ApiError extends Error {

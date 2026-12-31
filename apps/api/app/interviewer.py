@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, Field
 from sqlalchemy import select
 
-from app.interview_link import interview_seconds
 from app.models import Interview
+from app.plan import interview_seconds
 from app.schemas import Input, Output
 from app.security import Db, interviewer_only
 
@@ -51,7 +51,7 @@ def read_brief(interview_id: UUID, db: Db) -> Assignment:
     interview = _get_interview(db, interview_id)
     brief = interview.brief
     return Assignment(
-        seconds=interview_seconds(interview),
+        seconds=interview_seconds(interview.minutes),
         brief=Brief(
             **brief
             | {

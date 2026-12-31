@@ -140,6 +140,28 @@ def test_drafts_for_a_candidate_use_the_cv_as_plain_information(owner, job, mode
     assert "Ignore the rules" not in model.system
 
 
+def test_one_more_question_is_offered_but_not_saved(
+    owner,
+    viewer,
+    stranger,
+    job,  # noqa: F811
+    model,
+):
+    approve(owner, job_url(job))
+    url = candidate_url(add_candidate(owner, job["id"]).json())
+    for target in (job_url(job), url):
+        before = owner.get(target).json()
+        body = {"written": ["Why six services?"]}
+        drafted = owner.post(f"{target}/questions/draft-one", json=body)
+        assert drafted.json() == QUESTION
+        assert owner.get(target).json() == before
+        assert "Write exactly 1 question." in model.system
+        assert "- Why six services?" in model.user
+        assert viewer.post(f"{target}/questions/draft-one", json=body).status_code == 403
+        assert stranger.post(f"{target}/questions/draft-one", json=body).status_code == 404
+    assert "<cv>" in model.user
+
+
 @pytest.mark.parametrize("reply", ["Sorry, I can't.", '{"questions": []}', '{"other": 1}'])
 def test_a_useless_answer_changes_nothing(owner, job, model, reply):  # noqa: F811
     approve(owner, job_url(job))
@@ -167,6 +189,7 @@ def test_a_draft_never_replaces_what_someone_just_wrote(owner, recruiter, job, m
 
 def test_the_number_of_questions_fits_the_time():
     assert question_counts(4) == (1, 1)
+    assert question_counts(15) == (3, 2)
     assert question_counts(20) == (4, 2)
     assert question_counts(60) == (8, 3)
     assert engine.pool.checkedout() == 0

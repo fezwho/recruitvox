@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy import select, update
 from test_candidates import add_candidate
 from test_jobs import JOB
 
-from app import interview_link, rooms
+from app import interview_link, plan, rooms
 from app.config import settings
 from app.interviewer import SpokenTurn
 from app.models import Interview
@@ -261,6 +262,32 @@ def test_the_length_can_be_capped_to_save_credits(link, monkeypatch):
     assert browser().get("/api/interview", headers=link).json()["minutes"] == 4
     url = f"/api/interviewer/{interview_id(start(link))}"
     assert browser().get(url, headers=INTERVIEWER).json()["seconds"] == 240
+
+
+def test_a_short_interview_still_reaches_the_candidates_own_questions(
+    owner, job, candidate, monkeypatch
+):
+    def questions(*texts):
+        body = [{"text": text, "good_answer": ""} for text in texts]
+        return {"questions": body, "approved": True}
+
+    monkeypatch.setattr(settings, "max_interview_seconds", 240)
+    owner.put(f"{job}/questions", json=questions("job 1", "job 2", "job 3", "job 4"))
+    owner.put(f"{candidate}/questions", json=questions("own 1", "own 2"))
+    order = ["job 1", "own 1", "job 2", "own 2", "job 3", "job 4"]
+
+    # The company sees the same order as the interviewer gets, and how far it will come.
+    shown = owner.get(candidate).json()["plan"]
+    assert [question["text"] for question in shown["questions"]] == order
+    assert (shown["minutes"], shown["fits"]) == (4, 3)
+    url = f"/api/interviewer/{interview_id(start(create_link(owner, candidate)))}"
+    assert browser().get(url, headers=INTERVIEWER).json()["brief"]["questions"] == order
+
+
+def test_the_plan_uses_the_pace_of_the_interviewer():
+    clock = Path("../agent/src/clock.py").read_text()
+    assert f"\nWRAP_UP_SECONDS = {plan.WRAP_UP_SECONDS}\n" in clock
+    assert f"\nMIN_QUESTION_SECONDS = {plan.MIN_QUESTION_SECONDS}\n" in clock
 
 
 def test_only_the_interviewer_gets_in(owner, link, monkeypatch):

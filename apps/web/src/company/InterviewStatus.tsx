@@ -37,11 +37,9 @@ export default function InterviewStatus({ candidate }: { candidate: Candidate })
       {link ? (
         <SecretLink
           link={link}
-          label={`${
-            fetcher.data?.emailed
-              ? `We emailed this link to ${candidate.email}.`
-              : `We couldn't send the email. Copy this link and send it to ${name} yourself.`
-          } We can't show it again. Later changes to the job, CV or questions need a new link.`}
+          emailed={fetcher.data?.emailed}
+          to={candidate.email}
+          note="We can't show it again. Later changes to the job, CV or questions need a new link."
         />
       ) : mayCreate ? (
         <form onSubmit={create} className="new-link">

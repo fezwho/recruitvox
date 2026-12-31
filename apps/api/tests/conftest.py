@@ -92,7 +92,12 @@ class FakeMailServer:
 def mailbox(monkeypatch):
     server = FakeMailServer()
     monkeypatch.setattr("smtplib.SMTP", server)
+    # Whatever .env.local says, tests start with the settings of a new developer.
+    monkeypatch.setattr(settings, "smtp_host", "127.0.0.1")
+    monkeypatch.setattr(settings, "smtp_port", 1025)
     monkeypatch.setattr(settings, "smtp_username", "")
+    monkeypatch.setattr(settings, "smtp_password", "")
+    monkeypatch.setattr(settings, "mail_from", "")
     monkeypatch.setattr(settings, "website_url", "https://scanner.test")
     return server
 

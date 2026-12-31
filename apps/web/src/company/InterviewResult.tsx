@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   Link,
   redirect,
@@ -33,16 +33,21 @@ export function Component() {
   const { candidate, interview } = useLoaderData<Data>()
   const videos = useRef(new Map<string, HTMLVideoElement>())
   const { recordings, transcript, moments, watched } = interview
-  const turns = transcript ?? []
+  // When both speak at once, the turns arrive in the order they ended.
+  const turns = (transcript ?? []).toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  // This one stays in view while you scroll. Otherwise a click further down plays out of sight.
+  const [pinned, setPinned] = useState(recordings[0]?.id)
   const start = turns.length ? Date.parse(turns[0].at) : 0
 
   /** Jump to the moment, in the last recording that had started by then. */
   function play(at: string) {
     const moment = Date.parse(at)
-    const recording = recordings.findLast(({ started_at }) => Date.parse(started_at) <= moment)
-    const video = videos.current.get((recording ?? recordings[0]).id)
+    const recording =
+      recordings.findLast(({ started_at }) => Date.parse(started_at) <= moment) ?? recordings[0]
+    const video = videos.current.get(recording.id)
     if (!video) return
-    const from = Date.parse((recording ?? recordings[0]).started_at)
+    setPinned(recording.id)
+    const from = Date.parse(recording.started_at)
     video.currentTime = Math.max(0, (moment - from) / 1000)
     void video.play()
   }
@@ -77,6 +82,7 @@ export function Component() {
         recordings.map(({ id }, index) => (
           <video
             key={id}
+            className={id === pinned ? 'pinned' : undefined}
             ref={(video) => {
               if (video) videos.current.set(id, video)
               return () => void videos.current.delete(id)
@@ -120,7 +126,7 @@ export function Component() {
           ) : (
             <p>
               {watched
-                ? 'Nothing stood out.'
+                ? 'Nothing stood out. Scanner notes long or repeated looks away, a hidden face, another face, and another tab or window.'
                 : "Scanner couldn't check this video, so please watch it yourself."}
             </p>
           )}

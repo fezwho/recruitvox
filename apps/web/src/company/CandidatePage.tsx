@@ -49,11 +49,15 @@ export function Component() {
       <section>
         <h2>Questions only for {candidate.name}</h2>
         <QuestionSet
+          path={`/candidates/${candidate.id}`}
           questions={candidate.questions}
           approved={candidate.approved}
           draftFrom="the CV"
         />
       </section>
+      {['live', 'finished'].includes(candidate.interview?.state ?? '') ? null : (
+        <AskOrder candidate={candidate} />
+      )}
       <details>
         <summary>What Scanner read in the CV</summary>
         <p className="description">{candidate.cv_text}</p>
@@ -63,5 +67,31 @@ export function Component() {
         question={`Delete ${candidate.name}, their CV and their interview?`}
       />
     </>
+  )
+}
+
+/** Both sets of questions together, so nobody wonders later why one was never asked. */
+function AskOrder({ candidate: { job, plan } }: { candidate: Candidate }) {
+  const { minutes, questions, fits } = plan
+  if (!questions.length) return null
+  return (
+    <section>
+      <h2>Order of all questions</h2>
+      <p>
+        {minutes < job.interview_minutes
+          ? `This job asks for ${job.interview_minutes} minutes, but interviews are limited to ${minutes} for now. `
+          : `The interview lasts ${minutes} minutes. `}
+        {fits < questions.length
+          ? `That is enough for about ${fits === 1 ? '1 question' : `${fits} questions`}. The grey ones may not be asked.`
+          : 'That is enough for all of these.'}
+      </p>
+      <ol className="order">
+        {questions.map(({ text }, index) => (
+          <li key={index} className={index < fits ? undefined : 'muted'}>
+            {text}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }

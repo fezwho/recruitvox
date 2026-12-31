@@ -49,6 +49,10 @@ unclear.
 - Name the project or claim, so the candidate knows what you mean. Don't accuse them of anything.
 - Don't repeat a topic from the questions every candidate already gets."""
 
+ONE_MORE = """
+- The company already has the questions in questions_already_written. Yours must cover something \
+they don't."""
+
 
 class DraftFailed(Exception):
     """The model gave no usable answer."""
@@ -66,14 +70,19 @@ class Draft(BaseModel):
 def question_counts(minutes: int) -> tuple[int, int]:
     """How many questions fit: (for everyone, for one candidate). A topic takes about 3 minutes."""
     topics = max(2, minutes // 3)
-    personal = min(3, max(1, topics // 3))
+    personal = min(3, max(1, (topics + 1) // 3))
     return min(8, topics - personal), personal
 
 
-def draft_questions(job: Job, cv: str | None = None) -> list[DraftQuestion]:
-    """Questions for everyone who applies, or, with a CV, for that one candidate."""
+def draft_questions(
+    job: Job, cv: str | None = None, written: list[str] | None = None
+) -> list[DraftQuestion]:
+    """Questions for everyone who applies, or, with a CV, for that one candidate.
+
+    With `written`, just one more question next to those.
+    """
     for_everyone, for_one = question_counts(job.interview_minutes)
-    count = for_everyone if cv is None else for_one
+    count = 1 if written is not None else for_everyone if cv is None else for_one
     material = {
         "job_title": job.title,
         "job_description": job.description,
@@ -86,11 +95,13 @@ def draft_questions(job: Job, cv: str | None = None) -> list[DraftQuestion]:
             f"- {question['text']}" for question in job.questions
         )
         material["cv"] = cv
+    if written:
+        material["questions_already_written"] = "\n".join(f"- {text}" for text in written)
     draft = _ask(
         INSTRUCTIONS.format(
             count="1 question" if count == 1 else f"{count} questions",
             level=job.level,
-            focus=FOR_EVERYONE if cv is None else FOR_ONE,
+            focus=(FOR_EVERYONE if cv is None else FOR_ONE) + (ONE_MORE if written else ""),
         ),
         # Without "<", a CV can't close its own section and pose as something else.
         "\n\n".join(

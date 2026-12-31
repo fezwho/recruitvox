@@ -19,6 +19,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from app.plan import Plan, make_plan
+
 
 class Base(DeclarativeBase):
     # Fixed names, so that later migrations can refer to a constraint.
@@ -163,6 +165,10 @@ class Candidate(HasQuestions, Base):
     def ready(self) -> bool:
         """The gate: without this, no interview link may be made for the candidate."""
         return self.approved and self.job.approved
+
+    @property
+    def plan(self) -> Plan:
+        return make_plan(self.job.interview_minutes, self.job.questions, self.questions)
 
 
 class InterviewState(StrEnum):

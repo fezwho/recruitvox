@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from app import mail, storage
 from app.candidates import InterviewSummary, get_candidate
-from app.interview_link import interview_seconds
 from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
 from app.schemas import Input, Output
 from app.security import CurrentUser, Db, EditorUser, new_token
@@ -26,7 +25,7 @@ class NewLink(Input):
 
 class CreatedLink(InterviewSummary):
     token: str  # shown once, because only its hash is stored
-    emailed: bool
+    emailed: mail.Delivery
 
 
 class Turn(Output):
@@ -86,7 +85,7 @@ def create_link(candidate_id: UUID, body: NewLink, user: EditorUser, db: Db) -> 
         name=candidate.name,
         company=user.company.name,
         role=candidate.job.title,
-        minutes=round(interview_seconds(interview) / 60),
+        minutes=candidate.plan.minutes,
         until=interview.expires_at,
         token=token,
         reply_to=user.email,
@@ -147,7 +146,7 @@ def _brief(candidate: Candidate, user: User) -> dict:
         "level": job.level,
         "job_description": job.description,
         "looking_for": job.looking_for,
-        "questions": [*job.questions, *candidate.questions],
+        "questions": candidate.plan.questions,
         "candidate": candidate.name,
         "cv": candidate.cv_text,
     }
