@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import absence
 import clock
 import silence
 from agent import Interviewer
@@ -44,14 +45,6 @@ def test_cv_cannot_pretend_to_be_instructions():
     assert prompt.rstrip().endswith("</cv>")
 
 
-def test_time_limit_comes_from_our_api():
-    assert clock.interview_seconds('{"interview_seconds": 90}') == 90
-
-
-def test_time_limit_defaults_to_four_minutes():
-    assert clock.interview_seconds("") == 240
-
-
 class FakeSession:
     """Records what the clock does, in order."""
 
@@ -78,6 +71,25 @@ class FakeSession:
     def shutdown(self, *, drain):
         self.events.append("shutdown")
 
+    def generate_reply(self, *, instructions):
+        self.events.append(instructions)
+
+
+class FakeRoom:
+    def __init__(self, *people):
+        self.remote_participants = {name: name for name in people}
+        self.listeners = {}
+
+    def on(self, event, listener):
+        self.listeners.setdefault(event, []).append(listener)
+
+    def off(self, event, listener):
+        self.listeners[event].remove(listener)
+
+    def candidate(self, change):
+        for listener in self.listeners[f"participant_{change}"]:
+            listener(None)
+
 
 @pytest.fixture
 def short_wrap_up(monkeypatch):
@@ -90,11 +102,33 @@ async def test_clock_wraps_up_then_says_goodbye_and_ends():
     task = asyncio.create_task(clock.run_clock(session, agent, 0.2))
 
     await asyncio.sleep(0.15)
-    assert agent.chat_ctx.items[-1].text_content == clock.WRAP_UP_NOTE
+    assert agent.direction == clock.WRAP_UP_NOTE
     assert session.events == []
 
     await task
     assert session.events == ["listening=False", "interrupt", clock.GOODBYE, "shutdown"]
+
+
+@pytest.mark.usefixtures("short_wrap_up")
+@pytest.mark.parametrize(
+    ("shortest", "reminded"),
+    [
+        (0.01, ["Two", "Three"]),
+        (0.11, ["Two"]),  # no room for a third question
+        (9, []),
+    ],
+)
+async def test_every_approved_question_gets_its_turn(monkeypatch, shortest, reminded):
+    monkeypatch.setattr(clock, "MIN_QUESTION_SECONDS", shortest)
+    directions = []
+
+    class Recorder:
+        def __setattr__(self, _, direction):
+            directions.append(direction)
+
+    await clock.run_clock(FakeSession(), Recorder(), 0.4, ("One", "Two", "Three"))
+    due = [clock.NEXT_QUESTION_NOTE.format(question=question) for question in reminded]
+    assert directions == [*due, clock.WRAP_UP_NOTE]
 
 
 @pytest.mark.usefixtures("short_wrap_up")
@@ -126,7 +160,8 @@ ENDED = ["listening=False", "interrupt", silence.GOODBYE, "shutdown"]
 def quiet_session(monkeypatch):
     monkeypatch.setattr(silence, "SILENCE_SECONDS", 0.05)
     session = FakeSession()
-    silence.watch_silence(session)
+    session.room = FakeRoom("candidate")
+    silence.watch_silence(session, session.room)
     return session
 
 
@@ -162,3 +197,43 @@ async def test_late_sound_does_not_stop_the_goodbye(quiet_session, monkeypatch):
     quiet_session.user_is("away")
     await ended(quiet_session)
     assert quiet_session.events[-2:] == [silence.GOODBYE, "shutdown"]
+
+
+async def test_check_ins_stop_when_the_connection_drops(quiet_session):
+    quiet_session.user_is("away")
+    await asyncio.sleep(0)
+    quiet_session.room.candidate("disconnected")
+    await asyncio.sleep(0.2)
+    assert "shutdown" not in quiet_session.events
+
+
+async def test_a_candidate_who_comes_back_continues(monkeypatch):
+    monkeypatch.setattr(absence, "ABSENCE_SECONDS", 0.1)
+    session, room = FakeSession(), FakeRoom("candidate")
+    monkeypatch.setattr(session, "interrupt", lambda force: session.events.append("interrupt"))
+    absence.watch_absence(session, room)
+    room.candidate("connected")  # joining for the first time is not coming back
+    assert session.events == []
+    room.candidate("disconnected")
+    room.candidate("connected")
+    await asyncio.sleep(0.2)
+    assert session.events == ["interrupt", absence.WELCOME_BACK]
+
+
+async def test_leaving_after_the_goodbye_is_not_a_lost_connection():
+    session, room = FakeSession(), FakeRoom("candidate")
+    absence.watch_absence(session, room)
+    session.listeners["close"](None)
+    room.candidate("disconnected")  # interrupting a closed session is an error
+    assert session.events == []
+
+
+@pytest.mark.parametrize("people", [["candidate"], []])
+async def test_the_call_ends_when_nobody_comes_back(monkeypatch, people):
+    monkeypatch.setattr(absence, "ABSENCE_SECONDS", 0.01)
+    session, room = FakeSession(), FakeRoom(*people)
+    monkeypatch.setattr(session, "interrupt", lambda force: None)
+    absence.watch_absence(session, room)
+    if people:
+        room.candidate("disconnected")
+    await ended(session)

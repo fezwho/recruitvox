@@ -1,12 +1,17 @@
 import asyncio
+import json
+import time
+from collections.abc import AsyncIterable
 
 from dotenv import load_dotenv
+from livekit import rtc
 from livekit.agents import (
     Agent,
     AgentServer,
     AgentSession,
     AutoSubscribe,
     JobContext,
+    ModelSettings,
     RunContext,
     TurnHandlingOptions,
     cli,
@@ -14,18 +19,23 @@ from livekit.agents import (
     inference,
     room_io,
 )
+from livekit.agents.llm import ChatChunk, ChatContext, Tool
 from livekit.agents.worker import ServerEnvOption
 
+from absence import watch_absence
 from brief import Brief
-from clock import end_call, interview_seconds, run_clock
+from clock import end_call, run_clock
 from prompt import build_instructions
 from sample_brief import sample_brief
+from scanner_api import fetch_brief, send_transcript
 from silence import SILENCE_SECONDS, watch_silence
 
 load_dotenv("../../.env.local")
 
-# Must match AGENT_NAME in apps/api/app/interviews.py.
+# Must match AGENT_NAME in apps/api/app/interview_link.py.
 AGENT_NAME = "scanner-interviewer"
+
+SAMPLE_SECONDS = 240
 
 STOPPED_GOODBYE = "Okay, I'll end the interview here. Thank you for your time today. Goodbye!"
 
@@ -34,6 +44,18 @@ class Interviewer(Agent):
     def __init__(self, brief: Brief, minutes: int) -> None:
         super().__init__(instructions=build_instructions(brief, minutes))
         self._ending: asyncio.Task[None] | None = None
+        # What the clock wants from the next reply.
+        self.direction = ""
+
+    async def llm_node(
+        self, chat_ctx: ChatContext, tools: list[Tool], model_settings: ModelSettings
+    ) -> AsyncIterable[ChatChunk]:
+        """Put the direction last in every request. Earlier in the conversation it was ignored."""
+        if self.direction:
+            chat_ctx = chat_ctx.copy()
+            chat_ctx.add_message(role="system", content=self.direction)
+        async for chunk in Agent.default.llm_node(self, chat_ctx, tools, model_settings):
+            yield chunk
 
     @function_tool
     async def end_interview(self, ctx: RunContext) -> None:
@@ -52,11 +74,37 @@ class Interviewer(Agent):
 server = AgentServer(num_idle_processes=ServerEnvOption(dev_default=1, prod_default=2))
 
 
-@server.rtc_session(agent_name=AGENT_NAME)
+def interview_id(ctx: JobContext) -> str | None:
+    """Set by our API. Local tools start the interviewer without one, and get the sample job."""
+    return json.loads(ctx.job.metadata)["interview_id"] if ctx.job.metadata else None
+
+
+async def hand_in(ctx: JobContext) -> None:
+    """Runs after every call, however it ended."""
+    real_interview = interview_id(ctx)
+    if not real_interview:
+        return
+    try:
+        history = ctx.primary_session.history
+    except RuntimeError:
+        return  # there was no brief, so the conversation never started
+    await send_transcript(real_interview, history)
+
+
+@server.rtc_session(agent_name=AGENT_NAME, on_session_end=hand_in)
 async def interview(ctx: JobContext) -> None:
-    seconds = interview_seconds(ctx.job.metadata)
+    real_interview = interview_id(ctx)
+    if real_interview:
+        try:
+            brief, seconds = await fetch_brief(real_interview)
+        except Exception:
+            # Without the brief there is no interview. Closing the room tells the candidate.
+            await ctx.delete_room()
+            raise
+    else:
+        brief, seconds = sample_brief(), SAMPLE_SECONDS
     minutes = max(1, round(seconds / 60))
-    agent = Interviewer(sample_brief(), minutes)
+    agent = Interviewer(brief, minutes)
     session = AgentSession(
         stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
         llm=inference.LLM(model="google/gemma-4-31b-it"),
@@ -76,18 +124,42 @@ async def interview(ctx: JobContext) -> None:
         room=ctx.room,
         room_options=room_io.RoomOptions(
             text_input=False,  # spoken answers only
+            close_on_disconnect=False,  # watch_absence gives them time to come back
             delete_room_on_close=True,  # ends the call for the candidate too
         ),
+        # Real candidates agreed to one copy, in Scanner. Keep no second one at LiveKit.
+        **({"record": False} if real_interview else {}),
     )
 
-    clock = asyncio.create_task(run_clock(session, agent, seconds))
+    async def leave(_: rtc.RpcInvocationData) -> str:
+        session.shutdown(drain=False)
+        return ""
+
+    # The Leave button. A closed tab or lost connection doesn't call this.
+    ctx.room.local_participant.register_rpc_method("leave", leave)
+
+    clock = asyncio.create_task(run_clock(session, agent, seconds, brief.questions))
     session.on("close", lambda _: clock.cancel())
-    watch_silence(session)
-    # The website shows a countdown from this.
-    await ctx.room.local_participant.set_attributes({"interview_seconds": str(seconds)})
+    watch_silence(session, ctx.room)
+    watch_absence(session, ctx.room)
+
+    ends_at = time.monotonic() + seconds
+
+    async def show_time_left() -> None:
+        """The website counts down from this. Not an end time, because clocks can be wrong."""
+        left = max(0, round(ends_at - time.monotonic()))
+        await ctx.room.local_participant.set_attributes({"seconds_left": str(left)})
+
+    # Again for someone who comes back after losing the connection.
+    updates: set[asyncio.Task[None]] = set()
+    ctx.room.on(
+        "participant_connected", lambda _: updates.add(asyncio.create_task(show_time_left()))
+    )
+    await show_time_left()
 
     await session.generate_reply(
-        instructions="Greet the candidate by first name if you know it. Say that you are an AI "
+        instructions=f"Greet the candidate{f', {brief.candidate},' if brief.candidate else ''} by "
+        "first name if you know it. Say that you are an AI "
         "interviewer, which job this is for, and that it takes about "
         f"{minutes} minutes. Then ask if they are ready."
     )

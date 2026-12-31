@@ -7,7 +7,7 @@ import {
 } from 'react-router'
 import { api, type CandidateSummary, type Job } from '../api'
 import DeleteButton from './DeleteButton'
-import { IMPORTANCE, LEVELS } from './options'
+import { IMPORTANCE, INTERVIEW_STATES, LEVELS } from './options'
 import { attempt, load, useCanEdit } from './session'
 
 type JobData = { job: Job; candidates: CandidateSummary[] }
@@ -33,7 +33,8 @@ function questionStatus({ questions, approved }: Job) {
   return questions.length ? 'Waiting for approval' : 'None yet'
 }
 
-function candidateStatus({ ready, approved }: CandidateSummary) {
+function candidateStatus({ ready, approved, interview }: CandidateSummary) {
+  if (interview) return INTERVIEW_STATES[interview.state]
   if (ready) return 'Ready to interview'
   return approved ? "Waiting for the job's questions" : 'Questions need approval'
 }

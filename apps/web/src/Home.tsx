@@ -28,9 +28,6 @@ export default function Home() {
               <Link className="button" to="/signup">
                 Create a company account
               </Link>
-              <Link className="button quiet" to="/interview">
-                Try a 4-minute interview
-              </Link>
             </div>
           </div>
         </div>
@@ -57,8 +54,8 @@ export default function Home() {
           <section>
             <h2>What works today</h2>
             <p>
-              Company accounts, teams, jobs, CVs, questions drafted by AI and approved by you, and a
-              sample interview. Candidate links and reports are being built.
+              Everything up to the interview itself, with its recording and transcript. Scores and
+              reports are being built.
             </p>
           </section>
         </div>

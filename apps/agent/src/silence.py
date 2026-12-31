@@ -1,5 +1,6 @@
 import asyncio
 
+from livekit import rtc
 from livekit.agents import AgentSession, UserStateChangedEvent
 
 from clock import end_call
@@ -17,7 +18,7 @@ GOODBYE = (
 )
 
 
-def watch_silence(session: AgentSession) -> None:
+def watch_silence(session: AgentSession, room: rtc.Room) -> None:
     """Check in when the candidate goes quiet, and end the call if they never come back."""
     task: asyncio.Task[None] | None = None
 
@@ -33,6 +34,7 @@ def watch_silence(session: AgentSession) -> None:
 
     session.on("user_state_changed", on_state_changed)
     session.on("close", stop)
+    room.on("participant_disconnected", stop)  # absence.py takes over
 
 
 async def _check_in(session: AgentSession) -> None:

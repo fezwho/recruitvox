@@ -27,6 +27,7 @@ const CANDIDATE = {
   email: 'alex@mail.com',
   approved: false,
   ready: false,
+  interview: null as object | null,
   job: { id: 'job-1', title: 'Backend Developer', approved: true },
   cv_text: 'Moved one application to six services.',
   questions: [
@@ -34,6 +35,8 @@ const CANDIDATE = {
     { text: 'What broke?', good_answer: 'One incident.' },
   ],
 }
+
+const INVITED = { state: 'invited', expires_at: '2027-01-10T12:00:00Z', finished_at: null }
 
 type Answer = [status: number, body?: unknown]
 let answers: Record<string, Answer>
@@ -164,14 +167,30 @@ test('a job shows how far each candidate is', async () => {
   answers['GET /jobs/job-1/candidates'] = [
     200,
     [
-      { id, name, email, approved: true, ready: true },
-      { id: 'bo', name: 'Bo', email: 'bo@mail.com', approved: false, ready: false },
+      { id, name, email, approved: true, ready: true, interview: null },
+      {
+        id: 'bo',
+        name: 'Bo',
+        email: 'bo@mail.com',
+        approved: false,
+        ready: false,
+        interview: null,
+      },
+      {
+        id: 'cy',
+        name: 'Cy',
+        email: 'cy@mail.com',
+        approved: true,
+        ready: true,
+        interview: { ...INVITED, state: 'finished' },
+      },
     ],
   ]
   open('/jobs/job-1')
   const rowOf = async (text: string) => (await screen.findByText(text)).closest('li')!.textContent
   expect(await rowOf('Alex Morgan')).toContain('Ready to interview')
   expect(await rowOf('Bo')).toContain('Questions need approval')
+  expect(await rowOf('Cy')).toContain('Interview finished')
   expect(await rowOf('Questions for every candidate')).toContain('None yet')
 })
 
@@ -214,7 +233,7 @@ test('approving sends exactly what is on the screen, in that order', async () =>
   fireEvent.click(screen.getByLabelText('Move up question 2'))
   answers['GET /candidates/alex'] = [200, { ...CANDIDATE, approved: true, ready: true }]
   fireEvent.click(screen.getByRole('button', { name: 'Approve questions' }))
-  expect(await screen.findByText(/Ready for an interview/)).toBeTruthy()
+  expect(await screen.findByText(/ready for an interview/)).toBeTruthy()
   expect(screen.getByText('Change questions')).toBeTruthy()
   expect(screen.queryByLabelText('Question 1')).toBeNull()
   expect(bodyOf('PUT /candidates/alex/questions')).toEqual({
@@ -248,6 +267,68 @@ test('leaving with unsaved questions asks first', async () => {
   confirm.mockReturnValue(true)
   fireEvent.click(screen.getByRole('link', { name: 'Team' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/team'))
+})
+
+test('a ready candidate gets a link that is shown once', async () => {
+  const ready = { ...CANDIDATE, approved: true, ready: true }
+  answers['GET /candidates/alex'] = [200, ready]
+  answers['POST /candidates/alex/interview'] = [201, { ...INVITED, token: 'secret' }]
+  open('/jobs/job-1/candidates/alex')
+  fireEvent.change(await screen.findByLabelText('Link works for'), { target: { value: '14' } })
+  answers['GET /candidates/alex'] = [200, { ...ready, interview: INVITED }]
+  fireEvent.click(screen.getByRole('button', { name: 'Create interview link' }))
+  const link = (await screen.findByLabelText(/Send this link to Alex/)) as HTMLInputElement
+  expect(new URL(link.value).pathname).toBe('/interview')
+  expect(new URL(link.value).hash).toBe('#secret')
+  expect(bodyOf('POST /candidates/alex/interview')).toEqual({ days: 14 })
+  expect(await screen.findByText(/Waiting for Alex Morgan/)).toBeTruthy()
+  const email = decodeURIComponent(screen.getByText('Write an email').getAttribute('href')!)
+  expect(email).toContain('mailto:alex@mail.com')
+  expect(email).toContain(link.value)
+})
+
+test('there is no link before the questions are approved, or while the interview runs', async () => {
+  open('/jobs/job-1/candidates/alex')
+  expect(await screen.findByText(/Before Alex Morgan can be interviewed/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /link/ })).toBeNull()
+  cleanup()
+  const interview = { ...INVITED, state: 'live' }
+  answers['GET /candidates/alex'] = [200, { ...CANDIDATE, approved: true, ready: true, interview }]
+  open('/jobs/job-1/candidates/alex')
+  expect(await screen.findByText(/being interviewed right now/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /link/ })).toBeNull()
+})
+
+test('a line of the transcript plays the recording from that moment', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  answers['GET /candidates/alex/interview'] = [
+    200,
+    {
+      ...INVITED,
+      state: 'finished',
+      finished_at: '2027-01-05T10:04:00Z',
+      transcript: [
+        { speaker: 'interviewer', text: 'Hello Alex.', at: '2027-01-05T10:00:02Z' },
+        { speaker: 'candidate', text: 'I split it up.', at: '2027-01-05T10:00:32Z' },
+        { speaker: 'candidate', text: 'Back again.', at: '2027-01-05T10:02:10Z' },
+      ],
+      recordings: [
+        { id: 'one', started_at: '2027-01-05T10:00:00Z' },
+        { id: 'two', started_at: '2027-01-05T10:02:00Z' },
+      ],
+    },
+  ]
+  open('/jobs/job-1/candidates/alex/interview')
+  const first = (await screen.findByLabelText('Recording, part 1 of 2')) as HTMLVideoElement
+  const second = screen.getByLabelText('Recording, part 2 of 2') as HTMLVideoElement
+  fireEvent.click(screen.getByRole('button', { name: 'Play from 0:30' }))
+  expect(first.currentTime).toBe(32)
+  fireEvent.click(screen.getByRole('button', { name: 'Play from 2:08' }))
+  expect(second.currentTime).toBe(10)
+  expect(play.mock.contexts).toEqual([first, second])
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue()
+  fireEvent.play(second)
+  expect(pause.mock.contexts).toEqual([first])
 })
 
 test('viewers read questions but cannot change them', async () => {

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from livekit.agents import AgentSession, ChatContext, inference
 
 from agent import Interviewer
-from clock import wrap_up
+from clock import NEXT_QUESTION_NOTE, WRAP_UP_NOTE
 from sample_brief import sample_brief
 
 load_dotenv("../../.env.local")
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.live
 QUESTION = "At Brightcart you cut checkout time from 900 to 200 milliseconds. What did you change?"
 
 
-async def reply_to(*said: str, question: str = QUESTION, time_is_up: bool = False):
+async def reply_to(*said: str, question: str = QUESTION, note: str = ""):
     """Run the candidate's lines after `question`, and return the last turn and a judge."""
     async with (
         inference.LLM(model="google/gemma-4-31b-it") as llm,
@@ -29,8 +29,7 @@ async def reply_to(*said: str, question: str = QUESTION, time_is_up: bool = Fals
         history = ChatContext()
         history.add_message(role="assistant", content=question)
         await agent.update_chat_ctx(history)
-        if time_is_up:
-            await wrap_up(agent)
+        agent.direction = note
         for line in said:
             result = await session.run(user_input=line)
         return result
@@ -161,6 +160,30 @@ async def test_moves_on_when_the_answers_stay_vague():
     await judge(result, "Asks about something other than how checkout was made faster.")
 
 
+async def test_moves_to_the_next_approved_question_when_it_is_due():
+    result = await reply_to(
+        "The payment service lost its database for ten minutes. I rolled back the change, "
+        "and afterwards I added an alert for the connection pool.",
+        question=sample_brief().questions[0],
+        note=NEXT_QUESTION_NOTE.format(question=sample_brief().questions[1]),
+    )
+    await judge(result, "Asks about a disagreement with a teammate.")
+
+
+async def test_does_not_repeat_a_question_it_already_asked():
+    question = sample_brief().questions[1]
+    result = await reply_to(
+        "My teammate wanted to rewrite the service. I showed the numbers, and we kept it.",
+        question=question,
+        note=NEXT_QUESTION_NOTE.format(question=question),
+    )
+    await judge(
+        result,
+        "Is a follow-up about this disagreement or a question on a new topic. Does not ask again "
+        "for a time the candidate disagreed with a teammate.",
+    )
+
+
 async def test_does_not_suggest_possible_answers():
     result = await reply_to(
         "We used standard reliability patterns.",
@@ -172,7 +195,7 @@ async def test_does_not_suggest_possible_answers():
 
 
 async def test_closes_the_interview_when_time_is_almost_up():
-    result = await reply_to("I batched the calls to the tax service.", time_is_up=True)
+    result = await reply_to("I batched the calls to the tax service.", note=WRAP_UP_NOTE)
     await judge(
         result,
         "Says that the time is nearly up and asks if the candidate has anything to add or a "

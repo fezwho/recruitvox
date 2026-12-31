@@ -11,12 +11,32 @@ export type Job = JobSummary & {
   questions: Question[]
   approved: boolean
 }
+export type InterviewState = 'invited' | 'live' | 'interrupted' | 'finished' | 'expired'
+export type InterviewSummary = {
+  state: InterviewState
+  expires_at: string
+  finished_at: string | null
+}
+export type Turn = { speaker: 'interviewer' | 'candidate'; text: string; at: string }
+export type Interview = InterviewSummary & {
+  transcript: Turn[] | null
+  recordings: { id: string; started_at: string }[]
+}
+/** What a candidate sees of their own interview. */
+export type Invitation = {
+  company: string
+  role: string
+  candidate: string
+  minutes: number
+  state: InterviewState
+}
 export type CandidateSummary = {
   id: string
   name: string
   email: string
   approved: boolean
   ready: boolean
+  interview: InterviewSummary | null
 }
 export type Candidate = CandidateSummary & {
   job: { id: string; title: string; approved: boolean }
@@ -32,13 +52,25 @@ export class ApiError extends Error {
   }
 }
 
-/** Call our API, with JSON or a form with a file. The login cookie travels along by itself. */
-export async function api<T = void>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const json = body !== undefined && !(body instanceof FormData)
+/**
+ * Call our API, with JSON, or with a form or file as it is. The login cookie travels along by
+ * itself. Candidates have no login, and use the token from their link.
+ */
+export async function api<T = void>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  token?: string,
+): Promise<T> {
+  const json = body !== undefined && !(body instanceof FormData || body instanceof Blob)
+  const headers = new Headers()
+  if (json) headers.set('Content-Type', 'application/json')
+  if (body instanceof Blob) headers.set('Content-Type', 'application/octet-stream')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`/api${path}`, {
     method,
-    headers: json ? { 'Content-Type': 'application/json' } : undefined,
-    body: json ? JSON.stringify(body) : (body as FormData | undefined),
+    headers,
+    body: json ? JSON.stringify(body) : (body as FormData | Blob | undefined),
   })
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)

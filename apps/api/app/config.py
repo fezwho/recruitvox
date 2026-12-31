@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
 
+    # What the interviewer shows to fetch briefs and hand in transcripts. Not made from the
+    # LiveKit secret, because LiveKit can start the interviewer without giving it that one.
+    interviewer_key: str = ""
+
     # Which copy of the interviewer takes the call. "local" is the one `npm run dev` starts,
     # so developing never picks up real interviews. Set it to "" in production.
     agent_deployment: str = "local"
@@ -27,8 +31,9 @@ class Settings(BaseSettings):
     inference_url: str = "https://agent-gateway.livekit.cloud/v1"
     drafting_model: str = "openai/gpt-6.1-terra"
 
-    # Kept short during development. Companies will choose this per job later.
-    interview_seconds: int = Field(default=240, ge=60, le=3600)
+    # Companies choose a length per job. This caps it at 4 minutes to save credits while
+    # developing. Set it to 3600 in production.
+    max_interview_seconds: int = Field(default=240, ge=60, le=3600)
 
 
 settings = Settings()

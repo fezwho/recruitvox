@@ -1,9 +1,10 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     Enum,
     ForeignKey,
@@ -155,8 +156,72 @@ class Candidate(HasQuestions, Base):
     created_at: Mapped[datetime] = _created_at()
 
     job: Mapped[Job] = relationship()
+    interview: Mapped["Interview | None"] = relationship(lazy="selectin", viewonly=True)
 
     @property
     def ready(self) -> bool:
         """The gate: without this, no interview link may be made for the candidate."""
         return self.approved and self.job.approved
+
+
+class InterviewState(StrEnum):
+    invited = "invited"  # has a link, hasn't started
+    live = "live"
+    interrupted = "interrupted"  # started, but never came to an end. The link still works
+    finished = "finished"
+    expired = "expired"
+
+
+class Interview(Base):
+    """One candidate's interview, from the link to the transcript."""
+
+    __tablename__ = "interviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = _company_id()
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("candidates.id", ondelete="CASCADE"), unique=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    minutes: Mapped[int]
+    # The job, CV and approved questions as they were when the link was made, so that a later
+    # edit can't put something unapproved into the interview.
+    brief: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
+    starts: Mapped[int] = mapped_column(default=0)
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # [{"speaker": "interviewer" or "candidate", "text": ..., "at": ...}]
+    transcript: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, deferred=True)
+
+    recordings: Mapped[list["Recording"]] = relationship(
+        order_by="Recording.started_at", viewonly=True
+    )
+
+    @property
+    def state(self) -> InterviewState:
+        now = datetime.now(UTC)
+        if self.finished_at:
+            return InterviewState.finished
+        # The extra minutes cover joining, reconnecting and saying goodbye.
+        if self.started_at and now < self.started_at + timedelta(minutes=self.minutes + 5):
+            return InterviewState.live
+        if now >= self.expires_at:
+            return InterviewState.expired
+        return InterviewState.interrupted if self.started_at else InterviewState.invited
+
+
+class Recording(Base):
+    """One video file. An interview has several when the candidate had to join again."""
+
+    __tablename__ = "recordings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("interviews.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(String(200))  # where storage.py keeps the file
+    media_type: Mapped[str] = mapped_column(String(20))
+    size: Mapped[int] = mapped_column(BigInteger, default=0)
+    started_at: Mapped[datetime] = _created_at()

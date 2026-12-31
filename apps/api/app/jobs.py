@@ -87,11 +87,10 @@ def update_job(job_id: UUID, body: JobInput, user: EditorUser, db: Db) -> JobOut
 @router.delete("/{job_id}", status_code=204)
 def delete_job(job_id: UUID, user: EditorUser, db: Db) -> None:
     job = get_job(db, user, job_id)
-    cv_keys = db.scalars(select(Candidate.cv_key).where(Candidate.job_id == job.id)).all()
+    files = storage.files_of(db, Candidate.job_id == job.id)
     db.delete(job)
     db.commit()
-    for cv_key in cv_keys:
-        storage.delete(cv_key)
+    storage.delete(*files)
 
 
 def get_job(db: Db, user: User, job_id: UUID) -> Job:

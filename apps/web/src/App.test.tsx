@@ -1,32 +1,52 @@
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { DisconnectReason } from 'livekit-client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Invitation } from './api'
 import { routes } from './App'
 import { toTurns } from './interview/turns'
 import { useCountdown } from './interview/useCountdown'
 
-const { session, listeners } = vi.hoisted(() => {
-  const listeners = new Set<() => void>()
-  return {
-    listeners,
-    session: {
-      room: {
-        on: (_: string, listener: () => void) => listeners.add(listener),
-        off: (_: string, listener: () => void) => listeners.delete(listener),
-      },
-      local: {},
-      start: vi.fn(),
-      end: vi.fn(),
+const { session, listeners, performRpc, recordCall, stopRecording, useSession } = vi.hoisted(() => {
+  const listeners = new Set<(reason?: DisconnectReason) => void>()
+  const performRpc = vi.fn()
+  const session = {
+    room: {
+      on: (_: string, listener: () => void) => listeners.add(listener),
+      once: (_: string, listener: () => void) => listeners.add(listener),
+      off: (_: string, listener: () => void) => listeners.delete(listener),
+      remoteParticipants: new Map([['ai', { identity: 'ai', isAgent: true }]]),
+      localParticipant: { performRpc },
     },
+    local: {},
+    start: vi.fn(),
+    end: vi.fn(),
+  }
+  return {
+    session,
+    listeners,
+    performRpc,
+    recordCall: vi.fn(),
+    stopRecording: vi.fn(),
+    useSession: vi.fn(() => session),
   }
 })
 
+vi.mock('./interview/recorder', () => ({ recordCall }))
 vi.mock('./interview/useMicrophoneLevel', () => ({ useMicrophoneLevel: () => 0 }))
 vi.mock('@livekit/components-react', () => ({
-  useSession: () => session,
+  useSession,
   useSessionContext: () => session,
   useSessionMessages: () => ({ messages: [] }),
-  useAgent: () => ({ state: 'listening', attributes: { interview_seconds: '240' } }),
+  useAgent: () => ({ state: 'listening', attributes: { seconds_left: '240' } }),
   SessionProvider: ({ children }: { children: React.ReactNode }) => children,
   RoomAudioRenderer: () => null,
   useTrackVolume: () => 0,
@@ -34,6 +54,8 @@ vi.mock('@livekit/components-react', () => ({
   VideoTrack: () => null,
 }))
 
+let invitation: Invitation
+let fetched: ReturnType<typeof vi.fn>
 const getUserMedia = vi.fn()
 const stopTrack = vi.fn()
 
@@ -44,13 +66,42 @@ function open(path: string) {
 async function joinInterview() {
   open('/interview')
   fireEvent.click(await screen.findByText('Turn on camera and microphone'))
-  fireEvent.click(await screen.findByText('Join interview'))
+  fireEvent.click(await screen.findByRole('checkbox'))
+  fireEvent.click(screen.getByText('Join interview'))
 }
+
+async function joinInterviewWhen(answer: () => Response) {
+  const invited = JSON.stringify(invitation)
+  fetched.mockImplementation(async (url: string) =>
+    url === '/api/interview' ? new Response(invited) : answer(),
+  )
+  await joinInterview()
+}
+
+const disconnect = (reason: DisconnectReason) =>
+  act(() => listeners.forEach((listener) => listener(reason)))
 
 beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
   session.start.mockResolvedValue(undefined)
+  performRpc.mockResolvedValue('')
+  stopRecording.mockResolvedValue(true)
+  recordCall.mockReturnValue(stopRecording)
+  invitation = {
+    company: 'Harbor',
+    role: 'Backend Developer',
+    candidate: 'Alex Morgan',
+    minutes: 4,
+    state: 'invited',
+  }
+  fetched = vi.fn(async (url: string) =>
+    url === '/api/interview'
+      ? new Response(JSON.stringify(invitation))
+      : new Response(JSON.stringify({ server_url: 'wss://x', participant_token: 'pass' })),
+  )
+  vi.stubGlobal('fetch', fetched)
+  window.location.hash = '#secret'
   getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] })
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
 })
@@ -59,6 +110,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  window.location.hash = ''
 })
 
 test('does not start an interview when the camera is refused', async () => {
@@ -87,13 +139,101 @@ test('hangs up and explains when the call cannot start', async () => {
   expect(session.end).toHaveBeenCalled()
 })
 
-test('shows the finished page when the interviewer ends the call, then allows another', async () => {
+test('the link opens the right interview, and its secret is sent as a header', async () => {
+  open('/interview')
+  expect(await screen.findByRole('heading', { name: 'Backend Developer' })).toBeTruthy()
+  expect(screen.getByText(/for about 4 minutes/)).toBeTruthy()
+  const [url, { headers }] = fetched.mock.calls[0]
+  expect(url).toBe('/api/interview')
+  expect(headers.get('Authorization')).toBe('Bearer secret')
+})
+
+test('nobody joins without agreeing to be recorded', async () => {
+  open('/interview')
+  fireEvent.click(await screen.findByText('Turn on camera and microphone'))
+  fireEvent.click(await screen.findByText('Join interview'))
+  // LiveKit's hook asks for a pass by itself, so it must not even exist yet.
+  expect(useSession).not.toHaveBeenCalled()
+  expect(fetched).toHaveBeenCalledOnce() // reading the invitation
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByText('Join interview'))
+  await screen.findByRole('timer')
+  const [url, { body }] = fetched.mock.calls[1]
+  expect([url, JSON.parse(body)]).toEqual(['/api/interview/start', { consent: true }])
+})
+
+test('a refused start says why', async () => {
+  const detail = 'This interview is already finished'
+  await joinInterviewWhen(() => new Response(JSON.stringify({ detail }), { status: 409 }))
+  expect((await screen.findByRole('alert')).textContent).toBe(detail)
+  expect(useSession).not.toHaveBeenCalled()
+})
+
+test('a room that closes before the interviewer arrives does not hang', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  session.start.mockReturnValue(new Promise(() => {}))
   await joinInterview()
   await screen.findByRole('timer')
-  act(() => listeners.forEach((listener) => listener()))
-  expect(screen.getByText('Interview finished')).toBeTruthy()
-  fireEvent.click(screen.getByText('Start another interview'))
-  expect(screen.getByText('Turn on camera and microphone')).toBeTruthy()
+  disconnect(DisconnectReason.ROOM_DELETED)
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not start')
+  expect(recordCall).not.toHaveBeenCalled()
+})
+
+test('half a link explains itself', async () => {
+  window.location.hash = ''
+  open('/interview')
+  expect(await screen.findByText('Open the whole link')).toBeTruthy()
+  expect(fetched).not.toHaveBeenCalled()
+})
+
+test('a finished interview cannot be opened again', async () => {
+  invitation.state = 'finished'
+  open('/interview')
+  expect(await screen.findByText('Interview finished')).toBeTruthy()
+  expect(screen.queryByText('Turn on camera and microphone')).toBeNull()
+})
+
+test('when the interviewer ends the call, the recording is saved before the finished page', async () => {
+  let saved: (all: boolean) => void
+  stopRecording.mockReturnValue(new Promise((resolve) => (saved = resolve)))
+  await joinInterview()
+  await screen.findByRole('timer')
+  invitation.state = 'finished'
+  disconnect(DisconnectReason.ROOM_DELETED)
+  expect(await screen.findByText('Saving your interview')).toBeTruthy()
+  await act(async () => saved(true))
+  expect(await screen.findByText('Interview finished')).toBeTruthy()
+})
+
+test('after a lost connection the candidate can join again', async () => {
+  await joinInterview()
+  await screen.findByRole('timer')
+  disconnect(DisconnectReason.SIGNAL_CLOSE)
+  fireEvent.click(await screen.findByText('Join again'))
+  expect(await screen.findByText('Turn on camera and microphone')).toBeTruthy()
+  expect(stopRecording).toHaveBeenCalledOnce()
+})
+
+test('leaving asks first, then tells the interviewer', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  await joinInterview()
+  await screen.findByRole('timer')
+  fireEvent.click(screen.getByText('Leave'))
+  expect(performRpc).not.toHaveBeenCalled()
+  confirm.mockReturnValue(true)
+  fireEvent.click(screen.getByText('Leave'))
+  await waitFor(() => expect(session.end).toHaveBeenCalled())
+  expect(performRpc.mock.calls[0][0]).toMatchObject({ destinationIdentity: 'ai', method: 'leave' })
+})
+
+test('the interview goes on in a browser that cannot record', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  recordCall.mockImplementation(() => {
+    throw new Error('MediaRecorder is missing')
+  })
+  await joinInterview()
+  expect(await screen.findByRole('timer')).toBeTruthy()
+  expect(session.end).not.toHaveBeenCalled()
 })
 
 test('countdown starts when the total is known and stops at zero', () => {
@@ -107,12 +247,6 @@ test('countdown starts when the total is known and stops at zero', () => {
   expect(result.current).toBe(1)
   act(() => vi.advanceTimersByTime(5000))
   expect(result.current).toBe(0)
-})
-
-test('home page leads to the interview', async () => {
-  open('/')
-  fireEvent.click(screen.getByText('Try a 4-minute interview'))
-  expect(await screen.findByText('Ready for your interview?')).toBeTruthy()
 })
 
 test('example report highlights the words behind the chosen score', () => {

@@ -1,71 +1,96 @@
-import { RoomAudioRenderer, SessionProvider, useSession } from '@livekit/components-react'
-import { RoomEvent, TokenSource } from 'livekit-client'
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useState } from 'react'
+import { api, ApiError, type Invitation } from '../api'
+import Call, { type Pass } from './Call'
 import Lobby from './Lobby'
-import Room from './Room'
 
-const tokenSource = TokenSource.custom(async () => {
-  const response = await fetch('/api/interviews', { method: 'POST' })
-  if (!response.ok) throw new Error(`Could not create the interview (${response.status})`)
-  const details = await response.json()
-  return { serverUrl: details.server_url, participantToken: details.participant_token }
-})
+type Phase = 'ready' | 'joining' | 'live' | 'saving' | 'finished' | 'interrupted'
+type Props = { token: string; invitation: Invitation; onRejoin: () => void }
 
-type Phase = 'ready' | 'live' | 'ended'
+const NOT_STARTED = 'Could not start the interview. Please try again.'
 
-export default function Interview({ onRestart }: { onRestart: () => void }) {
-  const session = useSession(tokenSource)
-  const [phase, setPhase] = useState<Phase>('ready')
+export default function Interview({ token, invitation, onRejoin }: Props) {
+  const [phase, setPhase] = useState<Phase>(invitation.state === 'finished' ? 'finished' : 'ready')
+  const [pass, setPass] = useState<Pass | null>(null)
   const [error, setError] = useState('')
-  const { room, end } = session
 
-  useEffect(() => {
-    const onDisconnected = () => setPhase((now) => (now === 'live' ? 'ended' : now))
-    room.on(RoomEvent.Disconnected, onDisconnected)
-    return () => {
-      room.off(RoomEvent.Disconnected, onDisconnected)
-    }
-  }, [room])
-
+  /** Only runs after the candidate agreed to be recorded, because the server notes that down. */
   async function join() {
     setError('')
-    setPhase('live')
+    setPhase('joining')
     try {
-      await session.start({
-        tracks: { microphone: { enabled: true }, camera: { enabled: true } },
-      })
+      setPass(await api<Pass>('/interview/start', 'POST', { consent: true }, token))
+      setPhase('live')
     } catch (cause) {
-      console.error(cause)
-      await end()
+      setError(cause instanceof ApiError ? cause.message : NOT_STARTED)
       setPhase('ready')
-      setError('Could not start the interview. Please try again.')
     }
   }
 
-  if (phase === 'ready') return <Lobby onJoin={join} error={error} />
+  const onFailed = useCallback(() => {
+    setError(NOT_STARTED)
+    setPhase('ready')
+  }, [])
 
-  if (phase === 'ended') {
+  const onEnded = useCallback(
+    async (finished: boolean, saved: Promise<boolean>) => {
+      if (!finished) {
+        // The interviewer waits only a minute, so don't make them wait for the upload.
+        setPhase('interrupted')
+        return
+      }
+      setPhase('saving')
+      await saved
+      setPhase((await isFinished(token)) ? 'finished' : 'interrupted')
+    },
+    [token],
+  )
+
+  if (phase === 'live' && pass) {
+    return <Call token={token} pass={pass} onFailed={onFailed} onEnded={onEnded} />
+  }
+
+  if (phase === 'ready' || phase === 'joining') {
     return (
-      <main className="message">
-        <h1>Interview finished</h1>
-        <p>Thank you for your time. You can close this page now.</p>
-        <div className="actions">
-          <button className="button" onClick={onRestart}>
-            Start another interview
-          </button>
-          <Link className="button quiet" to="/">
-            Go to the home page
-          </Link>
-        </div>
-      </main>
+      <Lobby invitation={invitation} onJoin={join} joining={phase === 'joining'} error={error} />
     )
   }
 
   return (
-    <SessionProvider session={session}>
-      <Room onLeave={end} />
-      <RoomAudioRenderer />
-    </SessionProvider>
+    <main className="message">
+      {phase === 'saving' ? (
+        <>
+          <h1>Saving your interview</h1>
+          <p role="status">Please keep this page open for a moment.</p>
+        </>
+      ) : phase === 'finished' ? (
+        <>
+          <h1>Interview finished</h1>
+          <p>
+            Thank you for your time. {invitation.company} can now see your interview. You can close
+            this page.
+          </p>
+        </>
+      ) : (
+        <>
+          <h1>The call was interrupted</h1>
+          <p>Join again to continue. If you come back within a minute, you keep your place.</p>
+          <button className="button" onClick={onRejoin}>
+            Join again
+          </button>
+        </>
+      )}
+    </main>
   )
+}
+
+/** The interviewer hands in the transcript a few seconds after the call. */
+async function isFinished(token: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const invitation = await api<Invitation>('/interview', 'GET', undefined, token).catch(
+      () => null,
+    )
+    if (invitation?.state === 'finished') return true
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+  }
+  return false
 }

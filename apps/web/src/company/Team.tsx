@@ -7,7 +7,8 @@ import {
 } from 'react-router'
 import { api, type Invite, type Me, type Member } from '../api'
 import Field from './Field'
-import { ROLES } from './options'
+import { day, ROLES } from './options'
+import SecretLink from './SecretLink'
 import { attempt, load, useMe } from './session'
 
 type TeamData = { members: Member[]; invites: Invite[] }
@@ -119,7 +120,6 @@ function MemberRow({ member, editable }: { member: Member; editable: boolean }) 
 
 function InviteForm() {
   const fetcher = useFetcher<Result>()
-  const [copied, setCopied] = useState('')
   const link = fetcher.data?.link
 
   return (
@@ -142,18 +142,10 @@ function InviteForm() {
       </fetcher.Form>
       {fetcher.data?.error ? <p role="alert">{fetcher.data.error}</p> : null}
       {link ? (
-        <div className="invite-link">
-          <label htmlFor="link">
-            Send them this link. It works once, for 7 days, and we can't show it again.
-          </label>
-          <input id="link" value={link} readOnly onFocus={(event) => event.target.select()} />
-          <button
-            className="button quiet"
-            onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(link))}
-          >
-            {copied === link ? 'Copied' : 'Copy link'}
-          </button>
-        </div>
+        <SecretLink
+          link={link}
+          label="Send them this link. It works once, for 7 days, and we can't show it again."
+        />
       ) : null}
     </section>
   )
@@ -166,11 +158,7 @@ function InviteRow({ invite }: { invite: Invite }) {
       <span>
         {invite.email}
         <span className="muted email">
-          {ROLES[invite.role]}, until{' '}
-          {new Date(invite.expires_at).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'long',
-          })}
+          {ROLES[invite.role]}, until {day(invite.expires_at)}
         </span>
       </span>
       <fetcher.Form method="post">

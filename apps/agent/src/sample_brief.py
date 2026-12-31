@@ -1,4 +1,4 @@
-"""A made-up job and CV, used until companies can add real ones (Phases 2 to 4)."""
+"""A made-up job and CV, for tests and for trying the interviewer without the website."""
 
 from pathlib import Path
 
@@ -45,5 +45,6 @@ def sample_brief() -> Brief:
             "Tell me about something you built that failed in production. What did you do?",
             "Tell me about a time you disagreed with a teammate about a technical decision.",
         ),
+        level="mid",
         cv=LOCAL_CV.read_text(encoding="utf-8") if LOCAL_CV.exists() else CV,
     )

@@ -22,12 +22,13 @@ const STATE_LABELS: Record<string, string> = {
 export default function Room({ onLeave }: { onLeave: () => void }) {
   const agent = useAgent()
   const camera = useSessionContext().local.cameraTrack
-  const secondsLeft = useCountdown(Number(agent.attributes.interview_seconds) || null)
+  const secondsLeft = useCountdown(Number(agent.attributes.seconds_left) || null)
 
   return (
     <div className="room">
       <header className="bar">
         <Logo />
+        <p className="muted">Recording</p>
         {secondsLeft !== null && (
           <p role="timer" className={secondsLeft <= 45 ? 'ending' : undefined}>
             {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} left
@@ -52,8 +53,7 @@ export default function Room({ onLeave }: { onLeave: () => void }) {
       </main>
 
       <footer className="controls">
-        <Toggle source={Track.Source.Microphone} name="Mic" />
-        <Toggle source={Track.Source.Camera} name="Camera" />
+        <MicrophoneToggle />
         <button className="button" onClick={onLeave}>
           Leave
         </button>
@@ -88,13 +88,11 @@ function Transcript() {
   )
 }
 
-type ToggleProps = { source: Track.Source.Microphone | Track.Source.Camera; name: string }
-
-function Toggle({ source, name }: ToggleProps) {
-  const { buttonProps, enabled } = useTrackToggle({ source })
+function MicrophoneToggle() {
+  const { buttonProps, enabled } = useTrackToggle({ source: Track.Source.Microphone })
   return (
     <button {...buttonProps} className="button quiet toggle" data-on={enabled}>
-      {name} {enabled ? 'on' : 'off'}
+      Mic {enabled ? 'on' : 'off'}
     </button>
   )
 }

@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. Companies can sign up, invite their team, post jobs, upload CVs, and approve interview questions that AI drafts for the job and for each CV. You can also hold a short video call with the AI interviewer, which still uses a sample job and CV. Candidate links and reports come next.
+**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and sends the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript. Cheating flags, scores and reports come next.
 
 ![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -23,10 +23,15 @@ npm install
 npm run setup                                  # install all three apps
 lk cloud auth                                  # sign in to LiveKit once
 lk app env -w                                  # save your LiveKit keys to .env.local
-npm run dev                                    # start everything
 ```
 
-Open http://localhost:5173.
+Add one more line to `.env.local`, with a long random password. The interviewer uses it to talk to the API:
+
+```sh
+INTERVIEWER_KEY=<output of: python -c "import secrets; print(secrets.token_urlsafe(32))">
+```
+
+Then start everything with `npm run dev` and open http://localhost:5173. Interviews are cut to 4 minutes to save LiveKit credits. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to change that.
 
 ## Test
 
@@ -46,6 +51,18 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 - A candidate is ready only when a person has approved both the job's questions and the candidate's own. Changing a question or the job removes the approval.
 - Files are kept in `storage/`, which Git ignores, under names the server chooses. Only the company that uploaded a CV can download it.
 
+## The interview
+
+- A company can only create a link for a candidate whose questions are approved. The job, CV and questions are copied into the interview at that moment, so later edits never change an interview that was already sent out.
+- The candidate needs no account. The secret is in the part of the link after `#`, which browsers don't send to servers, and only its hash is stored. A link has a deadline, and creating a new one replaces it.
+- Joining needs a working camera and microphone, and the candidate's agreement to be recorded.
+- The candidate's browser can read the pass it gets for the call, so the pass only holds an ID. The interviewer fetches the job, CV and questions from the API with its own key.
+- The candidate's browser records their camera and both voices, and sends a piece every 5 seconds. A crash loses only the last seconds. LiveKit keeps no copy.
+- Someone who loses the connection has a minute to come back to the same conversation. Leaving on purpose ends it at once.
+- The company can click any line of the transcript to watch that moment, and can delete the interview.
+
+Because the recording is made on the candidate's own computer, a skilled person could tamper with it. The transcript is made on the server.
+
 ## Accounts and security
 
 - Three roles: owners manage the team, recruiters edit jobs, candidates and questions, viewers read. The API checks the role on every request.
@@ -55,4 +72,4 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 
 ## Try it with your own CV
 
-Save your CV as plain text in `apps/agent/cv.local.txt`. Git ignores that file. The sample job is in `apps/agent/src/sample_brief.py`.
+Save your CV as plain text in `apps/agent/cv.local.txt`, which Git ignores. Then run `lk agent console src/agent.py` in `apps/agent` to talk with the interviewer in your terminal, without the website. The sample job is in `apps/agent/src/sample_brief.py`.

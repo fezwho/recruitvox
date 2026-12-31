@@ -18,7 +18,6 @@ PUBLIC = {
     "/api/logout",
     "/api/join",
     "/api/join/preview",
-    "/api/interviews",  # until invite links arrive in Phase 4
 }
 ID = "00000000-0000-0000-0000-000000000000"
 
@@ -31,7 +30,7 @@ PRIVATE = [
 
 
 def test_the_list_of_private_addresses_is_not_empty():
-    assert len(PRIVATE) >= 20
+    assert len(PRIVATE) >= 28
 
 
 @pytest.mark.parametrize(("method", "path"), PRIVATE)
@@ -80,6 +79,10 @@ def test_another_company_cannot_reach_a_candidate(owner, stranger, files):
     assert stranger.get(f"{url}/cv").status_code == 404
     assert stranger.put(f"{url}/questions", json=questions).status_code == 404
     assert stranger.post(f"{url}/questions/draft").status_code == 404
+    assert stranger.post(f"{url}/interview", json={"days": 7}).status_code == 404
+    assert stranger.get(f"{url}/interview").status_code == 404
+    assert stranger.get(f"{url}/interview/recordings/{ID}").status_code == 404
+    assert stranger.delete(f"{url}/interview").status_code == 404
     assert stranger.delete(url).status_code == 404
     assert owner.get(url).status_code == 200
     assert len(files()) == 1

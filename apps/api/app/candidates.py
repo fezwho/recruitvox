@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app import storage
 from app.cv import MAX_BYTES, UnreadableCv, read_cv
 from app.jobs import get_job
-from app.models import Candidate, User
+from app.models import Candidate, InterviewState, User
 from app.schemas import Email, Name, Output, Question
 from app.security import CurrentUser, Db, EditorUser
 
@@ -23,12 +23,19 @@ MEDIA_TYPES = {
 }
 
 
+class InterviewSummary(Output):
+    state: InterviewState
+    expires_at: datetime
+    finished_at: datetime | None
+
+
 class CandidateSummary(Output):
     id: UUID
     name: str
     email: str
     approved: bool  # this candidate's own questions
     ready: bool  # everything is approved, so an interview link may be made
+    interview: InterviewSummary | None
     created_at: datetime
 
 
@@ -116,19 +123,18 @@ def download_cv(candidate_id: UUID, user: CurrentUser, db: Db) -> Response:
 @router.delete("/candidates/{candidate_id}", status_code=204)
 def delete_candidate(candidate_id: UUID, user: EditorUser, db: Db) -> None:
     candidate = get_candidate(db, user, candidate_id)
-    cv_key = candidate.cv_key
+    files = storage.files_of(db, Candidate.id == candidate.id)
     db.delete(candidate)
     db.commit()
-    storage.delete(cv_key)
+    storage.delete(*files)
 
 
-def get_candidate(db: Db, user: User, candidate_id: UUID) -> Candidate:
+def get_candidate(db: Db, user: User, candidate_id: UUID, *, lock: bool = False) -> Candidate:
     """The only way to load one candidate. Another company's looks like it doesn't exist."""
-    candidate = db.scalar(
-        select(Candidate).where(
-            Candidate.id == candidate_id, Candidate.company_id == user.company_id
-        )
+    query = select(Candidate).where(
+        Candidate.id == candidate_id, Candidate.company_id == user.company_id
     )
+    candidate = db.scalar(query.with_for_update() if lock else query)
     if not candidate:
         raise HTTPException(404, "Candidate not found")
     return candidate

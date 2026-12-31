@@ -1,0 +1,136 @@
+import { useRef } from 'react'
+import {
+  Link,
+  redirect,
+  useLoaderData,
+  type ActionFunctionArgs,
+  type LoaderFunctionArgs,
+} from 'react-router'
+import { api, type Candidate, type Interview } from '../api'
+import DeleteButton from './DeleteButton'
+import { day } from './options'
+import { attempt, load } from './session'
+
+type Data = { candidate: Candidate; interview: Interview }
+
+export async function loader({ params, request }: LoaderFunctionArgs): Promise<Data> {
+  const path = `/candidates/${params.candidateId}`
+  const [candidate, interview] = await Promise.all([
+    load<Candidate>(path, request),
+    load<Interview>(`${path}/interview`, request),
+  ])
+  return { candidate, interview }
+}
+
+export function action({ params }: ActionFunctionArgs) {
+  return attempt(async () => {
+    await api(`/candidates/${params.candidateId}/interview`, 'DELETE')
+    return redirect(`/jobs/${params.jobId}/candidates/${params.candidateId}`)
+  })
+}
+
+export function Component() {
+  const { candidate, interview } = useLoaderData<Data>()
+  const videos = useRef(new Map<string, HTMLVideoElement>())
+  const { recordings, transcript } = interview
+  const turns = transcript ?? []
+  const start = turns.length ? Date.parse(turns[0].at) : 0
+
+  /** Jump to the moment, in the last recording that had started by then. */
+  function play(at: string) {
+    const moment = Date.parse(at)
+    const recording = recordings.findLast(({ started_at }) => Date.parse(started_at) <= moment)
+    const video = videos.current.get((recording ?? recordings[0]).id)
+    if (!video) return
+    const from = Date.parse((recording ?? recordings[0]).started_at)
+    video.currentTime = Math.max(0, (moment - from) / 1000)
+    void video.play()
+  }
+
+  function pauseOthers(playing: HTMLVideoElement) {
+    for (const video of videos.current.values()) if (video !== playing) video.pause()
+  }
+
+  return (
+    <>
+      <title>{`Interview with ${candidate.name} | Scanner`}</title>
+      <div className="title">
+        <Link to={`/jobs/${candidate.job.id}/candidates/${candidate.id}`}>{candidate.name}</Link>
+        <h1>Interview</h1>
+        {interview.finished_at ? (
+          <p className="muted">
+            {candidate.job.title}, {day(interview.finished_at)}
+          </p>
+        ) : null}
+      </div>
+      {recordings.length ? (
+        recordings.map(({ id }, index) => (
+          <video
+            key={id}
+            ref={(video) => {
+              if (video) videos.current.set(id, video)
+              return () => void videos.current.delete(id)
+            }}
+            src={`/api/candidates/${candidate.id}/interview/recordings/${id}`}
+            aria-label={
+              recordings.length > 1
+                ? `Recording, part ${index + 1} of ${recordings.length}`
+                : 'Recording'
+            }
+            onLoadedMetadata={(event) => findLength(event.currentTarget)}
+            onPlay={(event) => pauseOthers(event.currentTarget)}
+            preload="metadata"
+            controls
+            playsInline
+          />
+        ))
+      ) : (
+        <p>There is no recording of this interview.</p>
+      )}
+      <section>
+        <h2>Transcript</h2>
+        {turns.length ? (
+          <ol className="turns">
+            {turns.map(({ speaker, text, at }, index) => (
+              <li key={index} className={speaker}>
+                {recordings.length ? (
+                  <button
+                    className="link"
+                    aria-label={`Play from ${clock(Date.parse(at) - start)}`}
+                    onClick={() => play(at)}
+                  >
+                    {clock(Date.parse(at) - start)}
+                  </button>
+                ) : (
+                  <span className="muted">{clock(Date.parse(at) - start)}</span>
+                )}
+                <div>
+                  <strong>{speaker === 'candidate' ? candidate.name : 'Interviewer'}</strong>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>There is no transcript yet.</p>
+        )}
+      </section>
+      <DeleteButton
+        label="Delete interview"
+        question="Delete the recording and the transcript for good?"
+      />
+    </>
+  )
+}
+
+function clock(milliseconds: number): string {
+  const seconds = Math.max(0, Math.round(milliseconds / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** A file recorded live doesn't say how long it is. Jumping to the end makes the browser look. */
+function findLength(video: HTMLVideoElement) {
+  if (video.duration !== Infinity) return
+  video.addEventListener('durationchange', () => (video.currentTime = 0), { once: true })
+  video.currentTime = Number.MAX_SAFE_INTEGER
+}

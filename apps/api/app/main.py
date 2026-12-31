@@ -6,14 +6,32 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import accounts, candidates, interviews, jobs, questions, team
+from app import (
+    accounts,
+    candidates,
+    interview_link,
+    interviewer,
+    interviews,
+    jobs,
+    questions,
+    team,
+)
 from app.db import get_db
 from app.security import same_origin
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Scanner API", dependencies=[Depends(same_origin)])
-for module in (accounts, team, jobs, candidates, questions, interviews):
+for module in (
+    accounts,
+    team,
+    jobs,
+    candidates,
+    questions,
+    interviews,
+    interview_link,
+    interviewer,
+):
     app.include_router(module.router)
 
 

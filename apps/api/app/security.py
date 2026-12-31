@@ -1,6 +1,7 @@
 """Passwords, secret links and login sessions, following the OWASP cheat sheets."""
 
 import hashlib
+import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -11,6 +12,7 @@ from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import LoginSession, Role, User
 
@@ -102,6 +104,23 @@ def _allow(*roles: Role):
 
 OwnerUser = Annotated[User, Depends(_allow(Role.owner))]
 EditorUser = Annotated[User, Depends(_allow(Role.owner, Role.recruiter))]
+
+
+def bearer(request: Request) -> str:
+    """A secret in the Authorization header, which servers don't write in their logs."""
+    scheme, _, secret = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not secret:
+        raise HTTPException(status_code=401, detail="This address needs a link or a key")
+    return secret
+
+
+Bearer = Annotated[str, Depends(bearer)]
+
+
+def interviewer_only(key: Bearer) -> None:
+    expected = settings.interviewer_key.encode()
+    if not expected or not hmac.compare_digest(key.encode(), expected):
+        raise HTTPException(status_code=401, detail="Only for the interviewer")
 
 
 def same_origin(request: Request) -> None:

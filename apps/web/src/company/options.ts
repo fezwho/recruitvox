@@ -1,3 +1,5 @@
+import type { InterviewState } from '../api'
+
 export const LEVELS: Record<string, string> = {
   junior: 'Junior',
   mid: 'Mid-level',
@@ -14,4 +16,16 @@ export const ROLES: Record<string, string> = {
   owner: 'Owner',
   recruiter: 'Recruiter',
   viewer: 'Viewer',
+}
+
+export const INTERVIEW_STATES: Record<InterviewState, string> = {
+  invited: 'Waiting for the candidate',
+  live: 'Interview in progress',
+  interrupted: 'Interview interrupted',
+  finished: 'Interview finished',
+  expired: 'Link expired',
+}
+
+export function day(date: string): string {
+  return new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
 }

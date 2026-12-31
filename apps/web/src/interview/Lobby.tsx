@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import type { Invitation } from '../api'
 import Logo from '../Logo'
 import ThemeToggle from '../ThemeToggle'
 import { useMicrophoneLevel } from './useMicrophoneLevel'
+
+type Props = { invitation: Invitation; onJoin: () => void; joining: boolean; error: string }
 
 /**
  * Camera and microphone check. Joining is only possible once both work, so a refused camera
  * never starts (and bills) an interview.
  */
-export default function Lobby({ onJoin, error }: { onJoin: () => void; error: string }) {
+export default function Lobby({ invitation, onJoin, joining, error }: Props) {
+  const { company, role, candidate, minutes, state } = invitation
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [asking, setAsking] = useState(false)
   const [refused, setRefused] = useState(false)
@@ -36,9 +39,7 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
   return (
     <>
       <header className="bar">
-        <Link to="/" aria-label="Scanner home page">
-          <Logo />
-        </Link>
+        <Logo />
         <ThemeToggle />
       </header>
       <main className="lobby">
@@ -50,28 +51,43 @@ export default function Lobby({ onJoin, error }: { onJoin: () => void; error: st
           )}
         </div>
         <div className="lobby-info">
-          <h1>Ready for your interview?</h1>
+          <div>
+            <p className="muted">
+              {candidate}, {company}
+            </p>
+            <h1>{role}</h1>
+          </div>
+          {state === 'live' ? (
+            <p>Your interview is still running. Join again to continue.</p>
+          ) : null}
           <ul>
-            <li>You'll talk with an AI interviewer, not a person.</li>
-            <li>
-              This demo uses a made-up backend job and CV. Play along, or say the CV isn't yours.
-            </li>
+            <li>You'll talk with an AI interviewer, not a person, for about {minutes} minutes.</li>
             <li>Speak naturally. Pause to think, or interrupt it if you need to.</li>
-            <li>A timer shows how long is left, and the interview ends by itself.</li>
-            <li>
-              Your voice and a transcript are recorded for testing. Your video isn't recorded.
-            </li>
+            <li>Your camera stays on during the call.</li>
+            <li>If you lose the connection, open this link again within a minute.</li>
           </ul>
           {stream ? (
-            <>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                onJoin()
+              }}
+            >
               <label className="mic">
                 Say something to test your microphone
                 <meter min={0} max={1} value={level} />
               </label>
-              <button className="button" onClick={onJoin}>
-                Join interview
+              <label className="consent">
+                <input type="checkbox" required />
+                <span>
+                  I agree that my video, my voice and a transcript are recorded, and that {company}{' '}
+                  can see them.
+                </span>
+              </label>
+              <button className="button" disabled={joining}>
+                {joining ? 'Joining…' : 'Join interview'}
               </button>
-            </>
+            </form>
           ) : (
             <button className="button" onClick={turnOn} disabled={asking}>
               {asking ? 'Waiting for permission…' : 'Turn on camera and microphone'}

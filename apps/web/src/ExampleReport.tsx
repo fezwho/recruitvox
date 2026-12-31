@@ -1,7 +1,10 @@
 import { useState } from 'react'
 
 const TRANSCRIPT = [
-  { speaker: 'Interviewer', parts: ['Tell me about something you built that broke in production.'] },
+  {
+    speaker: 'Interviewer',
+    parts: ['Tell me about something you built that broke in production.'],
+  },
   {
     speaker: 'Candidate',
     parts: [

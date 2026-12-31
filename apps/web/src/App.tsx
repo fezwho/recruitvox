@@ -16,10 +16,7 @@ export const routes: RouteObject[] = [
     ),
     children: [
       { path: '/', Component: Home },
-      {
-        path: '/interview',
-        lazy: async () => ({ Component: (await import('./interview/InterviewPage')).default }),
-      },
+      { path: '/interview', lazy: () => import('./interview/InterviewPage') },
       { path: '/login', lazy: () => import('./company/LogIn') },
       { path: '/signup', lazy: () => import('./company/SignUp') },
       { path: '/join', lazy: () => import('./company/Join') },
@@ -37,6 +34,10 @@ export const routes: RouteObject[] = [
           {
             path: '/jobs/:jobId/candidates/:candidateId',
             lazy: () => import('./company/CandidatePage'),
+          },
+          {
+            path: '/jobs/:jobId/candidates/:candidateId/interview',
+            lazy: () => import('./company/InterviewResult'),
           },
           { path: '/team', lazy: () => import('./company/Team') },
         ],

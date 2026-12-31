@@ -62,7 +62,14 @@
   justify-self: start;
 }
 
+.next > .secret-link {
+  width: 100%;
+}
+
 .next {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
   padding: 1rem;
   border-radius: 6px;
   background: var(--surface);
@@ -291,24 +298,60 @@ summary {
   gap: 1.25rem;
 }
 
-/* Team */
-.invite,
-.invite-link {
+/* One interview */
+.company video {
+  display: block;
+  width: 100%;
+  max-height: 32rem;
+  border-radius: 8px;
+  background: #000;
+}
+
+.turns {
+  display: grid;
+  gap: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.turns li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 65ch);
+  align-items: baseline;
+}
+
+.turns .link {
+  justify-self: start;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.turns strong {
+  font-weight: 500;
+}
+
+.turns .interviewer {
+  color: var(--muted);
+}
+
+/* Links to hand out */
+.invite {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: end;
 }
 
-.invite-link {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 1rem;
-  border-radius: 6px;
-  background: var(--surface);
+.secret-link {
+  display: grid;
+  gap: 0.75rem;
 }
 
-.invite-link label {
-  grid-column: 1 / -1;
+.new-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
 }
 
 @media (max-width: 44rem) {
