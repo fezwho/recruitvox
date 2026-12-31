@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     # so developing never picks up real interviews. Set it to "" in production.
     agent_deployment: str = "local"
 
+    # The address that links in emails open. Never taken from a request, because a visitor could
+    # fake that and make Scanner send people to another website.
+    website_url: str = "http://localhost:5173"
+
+    # The mail server. The default is Mailpit from docker-compose.yml, which delivers nothing.
+    smtp_host: str = "127.0.0.1"
+    smtp_port: int = 1025
+    smtp_username: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""  # the username when empty
+
     # Where uploaded files are kept. Never a folder that a web server shows to visitors.
     storage_dir: Path = Path("../../storage")
 

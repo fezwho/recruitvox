@@ -1,6 +1,7 @@
 """What a company does with an interview: make the link, then watch and read the result."""
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -9,8 +10,9 @@ from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import select
 
-from app import storage
+from app import mail, storage
 from app.candidates import InterviewSummary, get_candidate
+from app.interview_link import interview_seconds
 from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
 from app.schemas import Input, Output
 from app.security import CurrentUser, Db, EditorUser, new_token
@@ -24,6 +26,7 @@ class NewLink(Input):
 
 class CreatedLink(InterviewSummary):
     token: str  # shown once, because only its hash is stored
+    emailed: bool
 
 
 class Turn(Output):
@@ -77,9 +80,22 @@ def create_link(candidate_id: UUID, body: NewLink, user: EditorUser, db: Db) -> 
         brief=_brief(candidate, user),
     )
     db.add(interview)
+    send = partial(
+        mail.send_interview_link,
+        to=candidate.email,
+        name=candidate.name,
+        company=user.company.name,
+        role=candidate.job.title,
+        minutes=round(interview_seconds(interview) / 60),
+        until=interview.expires_at,
+        token=token,
+        reply_to=user.email,
+    )
     db.commit()
     storage.delete(*files)
-    return CreatedLink(**InterviewSummary.model_validate(interview).model_dump(), token=token)
+    emailed = send()  # after saving, so that nobody gets a link that doesn't exist
+    summary = InterviewSummary.model_validate(interview).model_dump()
+    return CreatedLink(**summary, token=token, emailed=emailed)
 
 
 @router.get("")

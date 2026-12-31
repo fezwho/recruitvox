@@ -4,7 +4,7 @@ import type { Candidate, InterviewSummary } from '../api'
 import type { LinkResult } from './createLink'
 import { day } from './options'
 import SecretLink from './SecretLink'
-import { useCanEdit, useMe } from './session'
+import { useCanEdit } from './session'
 
 /** Where this candidate's interview stands, and the one thing to do next. */
 export default function InterviewStatus({ candidate }: { candidate: Candidate }) {
@@ -37,10 +37,12 @@ export default function InterviewStatus({ candidate }: { candidate: Candidate })
       {link ? (
         <SecretLink
           link={link}
-          label={`Send this link to ${name}. We can't show it again. Later changes to the job, CV or questions need a new link.`}
-        >
-          <EmailLink candidate={candidate} link={link} />
-        </SecretLink>
+          label={`${
+            fetcher.data?.emailed
+              ? `We emailed this link to ${candidate.email}.`
+              : `We couldn't send the email. Copy this link and send it to ${name} yourself.`
+          } We can't show it again. Later changes to the job, CV or questions need a new link.`}
+        />
       ) : mayCreate ? (
         <form onSubmit={create} className="new-link">
           <div className="field">
@@ -56,7 +58,7 @@ export default function InterviewStatus({ candidate }: { candidate: Candidate })
             className={interview ? 'button quiet' : 'button'}
             disabled={fetcher.state !== 'idle'}
           >
-            {interview ? 'Replace the link' : 'Create interview link'}
+            {interview ? 'Email a new link' : 'Email interview link'}
           </button>
         </form>
       ) : interview && !ready && interview.state !== 'finished' ? (
@@ -95,27 +97,5 @@ function Missing({ candidate: { name, approved, job } }: { candidate: Candidate 
       )}
       .
     </p>
-  )
-}
-
-/** Opens the sender's own email program, until Scanner can send emails itself. */
-function EmailLink({ candidate, link }: { candidate: Candidate; link: string }) {
-  const { company } = useMe()
-  const subject = `Your interview for ${candidate.job.title} at ${company.name}`
-  const body = `Hello ${candidate.name},
-
-We'd like to invite you to a video interview for ${candidate.job.title}. You will talk with an AI interviewer, at any time that suits you. You need a computer with a camera and a microphone, and a quiet place.
-
-This link is only for you:
-${link}
-
-${company.name}`
-  return (
-    <a
-      className="button quiet"
-      href={`mailto:${encodeURIComponent(candidate.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
-    >
-      Write an email
-    </a>
   )
 }

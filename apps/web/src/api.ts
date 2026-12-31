@@ -36,6 +36,8 @@ export type Invitation = {
   minutes: number
   state: InterviewState
 }
+/** The server emails the link too, and says whether that worked. */
+export type SentLink = { token: string; emailed: boolean }
 export type CandidateSummary = {
   id: string
   name: string

@@ -58,6 +58,45 @@ def files(tmp_path, monkeypatch):
     return lambda: [path for path in tmp_path.rglob("*") if path.is_file()]
 
 
+class FakeMailServer:
+    """Stands in for smtplib.SMTP, so that tests never send anything."""
+
+    def __init__(self):
+        self.messages = []
+        self.steps = []
+        self.broken = None
+
+    def __call__(self, host, port, timeout):
+        if self.broken:
+            raise self.broken
+        self.steps.append(f"{host}:{port}")
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def starttls(self, context):
+        self.steps.append("encrypted" if context.check_hostname else "not checked")
+
+    def login(self, username, password):
+        self.steps.append(f"{username} {password}")
+
+    def send_message(self, message):
+        self.messages.append(message)
+
+
+@pytest.fixture(autouse=True)
+def mailbox(monkeypatch):
+    server = FakeMailServer()
+    monkeypatch.setattr("smtplib.SMTP", server)
+    monkeypatch.setattr(settings, "smtp_username", "")
+    monkeypatch.setattr(settings, "website_url", "https://scanner.test")
+    return server
+
+
 def browser() -> TestClient:
     """A separate visitor with their own cookies."""
     return TestClient(app, base_url="https://testserver")

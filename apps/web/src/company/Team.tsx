@@ -5,14 +5,14 @@ import {
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
 } from 'react-router'
-import { api, type Invite, type Me, type Member } from '../api'
+import { api, type Invite, type Me, type Member, type SentLink } from '../api'
 import Field from './Field'
 import { day, ROLES } from './options'
 import SecretLink from './SecretLink'
 import { attempt, load, useMe } from './session'
 
 type TeamData = { members: Member[]; invites: Invite[] }
-type Result = { error?: string; link?: string } | undefined
+type Result = { error?: string; link?: string; emailed?: boolean; email?: string } | undefined
 
 export async function loader({ request }: LoaderFunctionArgs): Promise<TeamData> {
   const me = load<Me>('/me', request)
@@ -29,8 +29,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   const { intent, id, email, role } = Object.fromEntries(await request.formData())
   return attempt(async (): Promise<Result> => {
     if (intent === 'invite') {
-      const { token } = await api<{ token: string }>('/invites', 'POST', { email, role })
-      return { link: `${window.location.origin}/join#${token}` }
+      const { token, emailed } = await api<SentLink>('/invites', 'POST', { email, role })
+      return { link: `${window.location.origin}/join#${token}`, emailed, email: String(email) }
     }
     if (intent === 'cancel') await api(`/invites/${id}`, 'DELETE')
     if (intent === 'remove') await api(`/team/${id}`, 'DELETE')
@@ -137,14 +137,18 @@ function InviteForm() {
           </select>
         </div>
         <button className="button" disabled={fetcher.state !== 'idle'}>
-          Create invite link
+          Email invite
         </button>
       </fetcher.Form>
       {fetcher.data?.error ? <p role="alert">{fetcher.data.error}</p> : null}
       {link ? (
         <SecretLink
           link={link}
-          label="Send them this link. It works once, for 7 days, and we can't show it again."
+          label={`${
+            fetcher.data?.emailed
+              ? `We emailed this link to ${fetcher.data.email}.`
+              : "We couldn't send the email. Copy this link and send it to them yourself."
+          } It works once, for 7 days, and we can't show it again.`}
         />
       ) : null}
     </section>
@@ -164,7 +168,7 @@ function InviteRow({ invite }: { invite: Invite }) {
       <fetcher.Form method="post">
         <input type="hidden" name="intent" value="cancel" />
         <input type="hidden" name="id" value={invite.id} />
-        <button className="link" aria-label={`Cancel the invite for ${invite.email}`}>
+        <button className="link" aria-label={`Cancel invite for ${invite.email}`}>
           Cancel invite
         </button>
       </fetcher.Form>

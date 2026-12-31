@@ -269,22 +269,21 @@ test('leaving with unsaved questions asks first', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/team'))
 })
 
-test('a ready candidate gets a link that is shown once', async () => {
+test('a ready candidate is emailed a link that is shown once', async () => {
   const ready = { ...CANDIDATE, approved: true, ready: true }
   answers['GET /candidates/alex'] = [200, ready]
-  answers['POST /candidates/alex/interview'] = [201, { ...INVITED, token: 'secret' }]
+  answers['POST /candidates/alex/interview'] = [201, { ...INVITED, token: 'secret', emailed: true }]
   open('/jobs/job-1/candidates/alex')
   fireEvent.change(await screen.findByLabelText('Link works for'), { target: { value: '14' } })
   answers['GET /candidates/alex'] = [200, { ...ready, interview: INVITED }]
-  fireEvent.click(screen.getByRole('button', { name: 'Create interview link' }))
-  const link = (await screen.findByLabelText(/Send this link to Alex/)) as HTMLInputElement
+  fireEvent.click(screen.getByRole('button', { name: 'Email interview link' }))
+  const link = (await screen.findByLabelText(
+    /We emailed this link to alex@mail.com/,
+  )) as HTMLInputElement
   expect(new URL(link.value).pathname).toBe('/interview')
   expect(new URL(link.value).hash).toBe('#secret')
   expect(bodyOf('POST /candidates/alex/interview')).toEqual({ days: 14 })
   expect(await screen.findByText(/Waiting for Alex Morgan/)).toBeTruthy()
-  const email = decodeURIComponent(screen.getByText('Write an email').getAttribute('href')!)
-  expect(email).toContain('mailto:alex@mail.com')
-  expect(email).toContain(link.value)
 })
 
 test('there is no link before the questions are approved, or while the interview runs', async () => {
@@ -375,13 +374,13 @@ test('viewers see jobs but no way to change them', async () => {
   expect(screen.queryByText('Invite someone')).toBeNull()
 })
 
-test('an invite gives a link whose secret stays out of server logs', async () => {
-  answers['POST /invites'] = [201, { token: 'secret' }]
+test('when an email fails, the owner is told to send the invite link', async () => {
+  answers['POST /invites'] = [201, { token: 'secret', emailed: false }]
   open('/team')
   await screen.findByText('Invite someone')
   type('Their work email', 'new@harbor.com')
-  fireEvent.click(screen.getByText('Create invite link'))
-  const link = (await screen.findByLabelText(/Send them this link/)) as HTMLInputElement
+  fireEvent.click(screen.getByText('Email invite'))
+  const link = (await screen.findByLabelText(/couldn't send the email/)) as HTMLInputElement
   expect(new URL(link.value).pathname).toBe('/join')
   expect(new URL(link.value).hash).toBe('#secret')
   expect(bodyOf('POST /invites')).toEqual({ email: 'new@harbor.com', role: 'recruiter' })

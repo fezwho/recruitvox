@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
+from app import mail
 from app.accounts import Me
 from app.models import Company, Role, TeamInvite, User
 from app.schemas import Email, Input, Name, NewPassword, Output
@@ -44,6 +46,7 @@ class NewInvite(Input):
 
 class CreatedInvite(Invite):
     token: str  # shown once, because only its hash is stored
+    emailed: bool
 
 
 class RoleChange(Input):
@@ -120,8 +123,20 @@ def create_invite(body: NewInvite, user: OwnerUser, db: Db) -> CreatedInvite:
         expires_at=datetime.now(UTC) + INVITE_LIFETIME,
     )
     db.add(invite)
+    send = partial(
+        mail.send_team_invite,
+        to=invite.email,
+        company=user.company.name,
+        role=invite.role,
+        until=invite.expires_at,
+        token=token,
+        invited_by=user.name,
+        reply_to=user.email,
+    )
     db.commit()
-    return CreatedInvite(**Invite.model_validate(invite).model_dump(), token=token)
+    emailed = send()  # after saving, so that nobody gets a link that doesn't exist
+    summary = Invite.model_validate(invite).model_dump()
+    return CreatedInvite(**summary, token=token, emailed=emailed)
 
 
 @router.delete("/invites/{invite_id}", status_code=204)

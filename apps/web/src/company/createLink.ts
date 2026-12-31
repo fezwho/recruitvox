@@ -1,12 +1,12 @@
-import { api } from '../api'
+import { api, type SentLink } from '../api'
 import { attempt } from './session'
 
-export type LinkResult = { error?: string; link?: string } | undefined
+export type LinkResult = { error?: string; link?: string; emailed?: boolean } | undefined
 
 /** The action behind InterviewStatus. */
 export function createLink(path: string, days: number) {
   return attempt<LinkResult>(async () => {
-    const { token } = await api<{ token: string }>(`${path}/interview`, 'POST', { days })
-    return { link: `${window.location.origin}/interview#${token}` }
+    const { token, emailed } = await api<SentLink>(`${path}/interview`, 'POST', { days })
+    return { link: `${window.location.origin}/interview#${token}`, emailed }
   })
 }

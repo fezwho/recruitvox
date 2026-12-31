@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and sends the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript and a list of moments to check. Scores and reports come next.
+**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and Scanner emails the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript and a list of moments to check. Scores and reports come next.
 
 ![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -33,6 +33,8 @@ INTERVIEWER_KEY=<output of: python -c "import secrets; print(secrets.token_urlsa
 
 Then start everything with `npm run dev` and open http://localhost:5173. Interviews are cut to 4 minutes to save LiveKit credits. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to change that.
 
+Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one.
+
 ## Test
 
 ```sh
@@ -55,6 +57,7 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 
 - A company can only create a link for a candidate whose questions are approved. The job, CV and questions are copied into the interview at that moment, so later edits never change an interview that was already sent out.
 - The candidate needs no account. The secret is in the part of the link after `#`, which browsers don't send to servers, and only its hash is stored. A link has a deadline, and creating a new one replaces it.
+- Scanner emails the link. If the mail server doesn't take the email, the company is told and can copy the link instead.
 - Joining needs a working camera and microphone, and the candidate's agreement to be recorded.
 - The candidate's browser can read the pass it gets for the call, so the pass only holds an ID. The interviewer fetches the job, CV and questions from the API with its own key.
 - The candidate's browser records their camera and both voices, and sends a piece every 5 seconds. A crash loses only the last seconds. LiveKit keeps no copy.
