@@ -7,8 +7,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
-from app.models import Job, Level, User
-from app.schemas import Input, Output
+from app import storage
+from app.models import Candidate, Job, Level, User
+from app.schemas import Input, Output, Question
 from app.security import CurrentUser, Db, EditorUser
 
 router = APIRouter(prefix="/api/jobs")
@@ -46,6 +47,8 @@ class JobSummary(Output):
 class JobOut(JobSummary):
     description: str
     looking_for: list[LookingFor]
+    questions: list[Question]
+    approved: bool
 
 
 @router.get("")
@@ -66,25 +69,32 @@ def create_job(body: JobInput, user: EditorUser, db: Db) -> JobOut:
 
 @router.get("/{job_id}")
 def read_job(job_id: UUID, user: CurrentUser, db: Db) -> JobOut:
-    return JobOut.model_validate(_get_job(db, user, job_id))
+    return JobOut.model_validate(get_job(db, user, job_id))
 
 
 @router.put("/{job_id}")
 def update_job(job_id: UUID, body: JobInput, user: EditorUser, db: Db) -> JobOut:
-    job = _get_job(db, user, job_id)
+    job = get_job(db, user, job_id)
     for field, value in body.model_dump(mode="json").items():
         setattr(job, field, value)
+    if db.is_modified(job):
+        # The questions were approved for the job as it was, so a person has to look again.
+        job.questions_approved_at = None
     db.commit()
     return JobOut.model_validate(job)
 
 
 @router.delete("/{job_id}", status_code=204)
 def delete_job(job_id: UUID, user: EditorUser, db: Db) -> None:
-    db.delete(_get_job(db, user, job_id))
+    job = get_job(db, user, job_id)
+    cv_keys = db.scalars(select(Candidate.cv_key).where(Candidate.job_id == job.id)).all()
+    db.delete(job)
     db.commit()
+    for cv_key in cv_keys:
+        storage.delete(cv_key)
 
 
-def _get_job(db: Db, user: User, job_id: UUID) -> Job:
+def get_job(db: Db, user: User, job_id: UUID) -> Job:
     """The only way to load one job. Another company's job looks like it doesn't exist."""
     job = db.scalar(select(Job).where(Job.id == job_id, Job.company_id == user.company_id))
     if not job:

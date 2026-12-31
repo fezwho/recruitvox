@@ -1,7 +1,8 @@
 import os
 
-# A database of its own, so that tests never touch development data. Set before the app loads.
-TEST_DATABASE = "scanner_test"
+# Databases of their own, so that tests never touch development data. Set before the app loads.
+# Tests run in several processes at once, and each gets one.
+TEST_DATABASE = f"scanner_test_{os.environ.get('PYTEST_XDIST_WORKER', 'alone')}"
 SERVER = "postgresql+psycopg://scanner:scanner@127.0.0.1:5432"
 os.environ["DATABASE_URL"] = f"{SERVER}/{TEST_DATABASE}"
 
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.config import settings  # noqa: E402
 from app.db import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -47,6 +49,13 @@ def db(migrated_database):
             yield session
         app.dependency_overrides.clear()
         transaction.rollback()
+
+
+@pytest.fixture(autouse=True)
+def files(tmp_path, monkeypatch):
+    """Uploads go to a temporary folder."""
+    monkeypatch.setattr(settings, "storage_dir", tmp_path)
+    return lambda: [path for path in tmp_path.rglob("*") if path.is_file()]
 
 
 def browser() -> TestClient:

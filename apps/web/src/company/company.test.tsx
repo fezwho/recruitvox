@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { api } from '../api'
 import { routes } from '../App'
 
 const ME = {
@@ -17,6 +18,21 @@ const JOB = {
   interview_minutes: 20,
   description: 'Own the order service.',
   looking_for: [{ text: 'Reliable services', importance: 'must' }],
+  questions: [] as object[],
+  approved: false,
+}
+const CANDIDATE = {
+  id: 'alex',
+  name: 'Alex Morgan',
+  email: 'alex@mail.com',
+  approved: false,
+  ready: false,
+  job: { id: 'job-1', title: 'Backend Developer', approved: true },
+  cv_text: 'Moved one application to six services.',
+  questions: [
+    { text: 'Why six services?', good_answer: 'Trade-offs.' },
+    { text: 'What broke?', good_answer: 'One incident.' },
+  ],
 }
 
 type Answer = [status: number, body?: unknown]
@@ -29,12 +45,14 @@ beforeEach(() => {
     'GET /me': [200, ME],
     'GET /jobs': [200, [JOB]],
     'GET /jobs/job-1': [200, JOB],
+    'GET /jobs/job-1/candidates': [200, []],
+    'GET /candidates/alex': [200, CANDIDATE],
     'GET /team': [200, [ME, { ...ME, id: 'bo', name: 'Bo', role: 'viewer' }]],
     'GET /invites': [200, []],
   }
   vi.stubGlobal('fetch', async (url: string, { method = 'GET', body }: RequestInit) => {
     const call = `${method} ${url.replace('/api', '')}`
-    sent.push({ call, body: body && JSON.parse(String(body)) })
+    sent.push({ call, body: typeof body === 'string' ? JSON.parse(body) : body })
     const [status, answer] = answers[call] ?? [404, { detail: 'Not found' }]
     return new Response(status === 204 ? null : JSON.stringify(answer), { status })
   })
@@ -139,6 +157,104 @@ test('deleting a job asks first', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete job' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/jobs'))
   expect(sent.some(({ call }) => call === 'DELETE /jobs/job-1')).toBe(true)
+})
+
+test('a job shows how far each candidate is', async () => {
+  const { id, name, email } = CANDIDATE
+  answers['GET /jobs/job-1/candidates'] = [
+    200,
+    [
+      { id, name, email, approved: true, ready: true },
+      { id: 'bo', name: 'Bo', email: 'bo@mail.com', approved: false, ready: false },
+    ],
+  ]
+  open('/jobs/job-1')
+  const rowOf = async (text: string) => (await screen.findByText(text)).closest('li')!.textContent
+  expect(await rowOf('Alex Morgan')).toContain('Ready to interview')
+  expect(await rowOf('Bo')).toContain('Questions need approval')
+  expect(await rowOf('Questions for every candidate')).toContain('None yet')
+})
+
+test('adding a candidate sends a form and opens the candidate', async () => {
+  answers['POST /jobs/job-1/candidates'] = [201, CANDIDATE]
+  const router = open('/jobs/job-1/candidates/new')
+  await screen.findByLabelText('CV')
+  type('Name', 'Alex Morgan')
+  type('Email', 'alex@mail.com')
+  // The test browser can't fill in a file, so skip its "required" check.
+  fireEvent.submit(screen.getByLabelText('CV').closest('form')!)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/job-1/candidates/alex'))
+})
+
+test('a form is sent as it is, and not as JSON', async () => {
+  answers['POST /anything'] = [204]
+  const form = new FormData()
+  await api('/anything', 'POST', form)
+  expect(bodyOf('POST /anything')).toBe(form)
+})
+
+test('questions are drafted, then wait for approval', async () => {
+  answers['GET /candidates/alex'] = [200, { ...CANDIDATE, questions: [] }]
+  answers['POST /candidates/alex/questions/draft'] = [200, CANDIDATE]
+  open('/jobs/job-1/candidates/alex')
+  const draft = await screen.findByRole('button', { name: 'Draft questions' })
+  answers['GET /candidates/alex'] = [200, CANDIDATE]
+  fireEvent.click(draft)
+  expect(((await screen.findByLabelText('Question 1')) as HTMLInputElement).value).toBe(
+    'Why six services?',
+  )
+  expect(screen.getByRole('button', { name: 'Approve questions' })).toBeTruthy()
+})
+
+test('approving sends exactly what is on the screen, in that order', async () => {
+  answers['PUT /candidates/alex/questions'] = [200, CANDIDATE]
+  open('/jobs/job-1/candidates/alex')
+  await screen.findByLabelText('Question 1')
+  type('Question 2', 'What broke first?')
+  fireEvent.click(screen.getByLabelText('Move up question 2'))
+  answers['GET /candidates/alex'] = [200, { ...CANDIDATE, approved: true, ready: true }]
+  fireEvent.click(screen.getByRole('button', { name: 'Approve questions' }))
+  expect(await screen.findByText(/Ready for an interview/)).toBeTruthy()
+  expect(screen.getByText('Change questions')).toBeTruthy()
+  expect(screen.queryByLabelText('Question 1')).toBeNull()
+  expect(bodyOf('PUT /candidates/alex/questions')).toEqual({
+    approved: true,
+    questions: [
+      { text: 'What broke first?', good_answer: 'One incident.' },
+      { text: 'Why six services?', good_answer: 'Trade-offs.' },
+    ],
+  })
+})
+
+test('a failed save keeps the edits', async () => {
+  answers['PUT /candidates/alex/questions'] = [500]
+  open('/jobs/job-1/candidates/alex')
+  await screen.findByLabelText('Question 1')
+  type('Question 1', 'Why not five?')
+  fireEvent.click(screen.getByRole('button', { name: 'Save without approving' }))
+  await screen.findByRole('alert')
+  expect((screen.getByLabelText('Question 1') as HTMLInputElement).value).toBe('Why not five?')
+  expect(bodyOf('PUT /candidates/alex/questions')).toMatchObject({ approved: false })
+})
+
+test('leaving with unsaved questions asks first', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const router = open('/jobs/job-1/candidates/alex')
+  await screen.findByLabelText('Question 1')
+  fireEvent.input(screen.getByLabelText('Question 1'), { target: { value: 'Why?' } })
+  fireEvent.click(screen.getByRole('link', { name: 'Team' }))
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+  expect(router.state.location.pathname).toBe('/jobs/job-1/candidates/alex')
+  confirm.mockReturnValue(true)
+  fireEvent.click(screen.getByRole('link', { name: 'Team' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/team'))
+})
+
+test('viewers read questions but cannot change them', async () => {
+  answers['GET /me'] = [200, { ...ME, role: 'viewer' }]
+  open('/jobs/job-1/candidates/alex')
+  expect(await screen.findByText('Why six services?')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Approve|Draft|Change|Delete/ })).toBeNull()
 })
 
 test('viewers see jobs but no way to change them', async () => {

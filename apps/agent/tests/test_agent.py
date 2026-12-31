@@ -130,9 +130,16 @@ def quiet_session(monkeypatch):
     return session
 
 
+async def ended(session):
+    """Waits for the end itself and not a fixed time, which would fail on a busy computer."""
+    async with asyncio.timeout(5):
+        while "shutdown" not in session.events:
+            await asyncio.sleep(0.01)
+
+
 async def test_silence_gets_two_check_ins_then_ends_the_call(quiet_session):
     quiet_session.user_is("away")
-    await asyncio.sleep(0.2)
+    await ended(quiet_session)
     assert quiet_session.events == [*silence.CHECK_INS, *ENDED]
 
 
@@ -145,13 +152,13 @@ async def test_check_ins_stop_when_the_candidate_speaks(quiet_session):
 
 
 async def test_late_sound_does_not_stop_the_goodbye(quiet_session, monkeypatch):
-    async def slow_say(text, **_):
-        await asyncio.sleep(0.03 if text == silence.GOODBYE else 0)
+    async def interrupted_say(text, **_):
+        if text == silence.GOODBYE:
+            quiet_session.user_is("speaking")
+        await asyncio.sleep(0)
         quiet_session.events.append(text)
 
-    monkeypatch.setattr(quiet_session, "say", slow_say)
+    monkeypatch.setattr(quiet_session, "say", interrupted_say)
     quiet_session.user_is("away")
-    await asyncio.sleep(0.115)
-    quiet_session.user_is("speaking")
-    await asyncio.sleep(0.1)
-    assert quiet_session.events[-1] == "shutdown"
+    await ended(quiet_session)
+    assert quiet_session.events[-2:] == [silence.GOODBYE, "shutdown"]

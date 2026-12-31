@@ -1,19 +1,23 @@
-import { useState } from 'react'
 import {
-  Form,
   Link,
   redirect,
-  useActionData,
   useLoaderData,
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
 } from 'react-router'
-import { api, type Job } from '../api'
+import { api, type CandidateSummary, type Job } from '../api'
+import DeleteButton from './DeleteButton'
 import { IMPORTANCE, LEVELS } from './options'
 import { attempt, load, useCanEdit } from './session'
 
-export function loader({ params, request }: LoaderFunctionArgs) {
-  return load<Job>(`/jobs/${params.jobId}`, request)
+type JobData = { job: Job; candidates: CandidateSummary[] }
+
+export async function loader({ params, request }: LoaderFunctionArgs): Promise<JobData> {
+  const [job, candidates] = await Promise.all([
+    load<Job>(`/jobs/${params.jobId}`, request),
+    load<CandidateSummary[]>(`/jobs/${params.jobId}/candidates`, request),
+  ])
+  return { job, candidates }
 }
 
 /** The only change on this page is deleting the job. */
@@ -24,67 +28,97 @@ export function action({ params }: ActionFunctionArgs) {
   })
 }
 
+function questionStatus({ questions, approved }: Job) {
+  if (approved) return 'Approved'
+  return questions.length ? 'Waiting for approval' : 'None yet'
+}
+
+function candidateStatus({ ready, approved }: CandidateSummary) {
+  if (ready) return 'Ready to interview'
+  return approved ? "Waiting for the job's questions" : 'Questions need approval'
+}
+
 export function Component() {
-  const job = useLoaderData<Job>()
-  const result = useActionData() as { error: string } | undefined
+  const { job, candidates } = useLoaderData<JobData>()
   const canEdit = useCanEdit()
-  const [confirming, setConfirming] = useState(false)
 
   return (
     <>
       <title>{`${job.title} | Scanner`}</title>
-      <div className="heading">
-        <h1>{job.title}</h1>
-        {canEdit ? (
-          <Link className="button" to="edit">
-            Edit job
-          </Link>
-        ) : null}
-      </div>
-      <dl className="details">
-        <div>
-          <dt>Level</dt>
-          <dd>{LEVELS[job.level]}</dd>
+      <h1>{job.title}</h1>
+      <ul className="rows">
+        <li className="job-row">
+          <Link to="questions">Questions for every candidate</Link>
+          <span>{questionStatus(job)}</span>
+        </li>
+      </ul>
+      <section>
+        <div className="heading">
+          <h2>Candidates</h2>
+          {canEdit ? (
+            <Link className="button" to="candidates/new">
+              Add a candidate
+            </Link>
+          ) : null}
         </div>
-        <div>
-          <dt>Interview length</dt>
-          <dd>{job.interview_minutes} minutes</dd>
-        </div>
-        <div>
-          <dt>Looking for</dt>
-          <dd>
-            <ul className="rows">
-              {job.looking_for.map(({ text, importance }, index) => (
-                <li key={index}>
-                  <span>{text}</span>
-                  <span className="muted">{IMPORTANCE[importance]}</span>
-                </li>
-              ))}
-            </ul>
-          </dd>
-        </div>
-        <div>
-          <dt>Description</dt>
-          <dd className="description">{job.description}</dd>
-        </div>
-      </dl>
-      <p className="muted">Adding CVs and sending interview links is being built.</p>
-      {result ? <p role="alert">{result.error}</p> : null}
-      {canEdit ? (
-        confirming ? (
-          <Form method="post" className="actions">
-            <p>Delete this job for everyone in your team?</p>
-            <button className="button">Delete job</button>
-            <button type="button" className="button quiet" onClick={() => setConfirming(false)}>
-              Keep it
-            </button>
-          </Form>
+        {candidates.length === 0 ? (
+          <p>No candidates yet.</p>
         ) : (
-          <button className="link" onClick={() => setConfirming(true)}>
-            Delete job
-          </button>
-        )
-      ) : null}
+          <ul className="rows">
+            {candidates.map((candidate) => (
+              <li key={candidate.id} className="job-row">
+                <Link to={`candidates/${candidate.id}`}>{candidate.name}</Link>
+                <span>{candidateStatus(candidate)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section>
+        <div className="heading">
+          <h2>About the job</h2>
+          {canEdit ? (
+            <Link className="button quiet" to="edit">
+              Edit job
+            </Link>
+          ) : null}
+        </div>
+        <dl className="details">
+          <div>
+            <dt>Level</dt>
+            <dd>{LEVELS[job.level]}</dd>
+          </div>
+          <div>
+            <dt>Interview length</dt>
+            <dd>{job.interview_minutes} minutes</dd>
+          </div>
+          <div>
+            <dt>Looking for</dt>
+            <dd>
+              <ul className="rows">
+                {job.looking_for.map(({ text, importance }, index) => (
+                  <li key={index}>
+                    <span>{text}</span>
+                    <span className="muted">{IMPORTANCE[importance]}</span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+          <div>
+            <dt>Description</dt>
+            <dd className="description">{job.description}</dd>
+          </div>
+        </dl>
+      </section>
+      <DeleteButton
+        label="Delete job"
+        question={
+          candidates.length
+            ? 'Delete this job, its candidates and their CVs for everyone in your team?'
+            : 'Delete this job for everyone in your team?'
+        }
+      />
     </>
   )
 }

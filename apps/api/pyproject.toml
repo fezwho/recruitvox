@@ -9,8 +9,11 @@ dependencies = [
     "email-validator~=2.4",
     "fastapi~=0.170",
     "livekit-api>=2.1.0",
+    "openai~=3.77",
     "psycopg[binary]~=3.3",
     "pydantic-settings~=2.16",
+    "pypdf~=7.4",
+    "python-multipart~=0.0.37",
     "sqlalchemy~=2.1",
     "uvicorn[standard]~=0.58",
 ]
@@ -19,6 +22,7 @@ dependencies = [
 dev = [
     "httpx2~=2.18",
     "pytest~=9.2",
+    "pytest-xdist~=3.8",
     "ruff~=0.17",
 ]
 
@@ -28,6 +32,9 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+# The live tests ask the real model and spend credits: npm run test:drafting
+addopts = "-m 'not live'"
+markers = ["live: asks the real language model"]
 
 [tool.ruff]
 line-length = 100

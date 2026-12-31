@@ -141,6 +141,9 @@ export function Component() {
             </button>
           ) : null}
         </fieldset>
+        {job?.approved ? (
+          <p>If you change the job, its questions need to be approved again.</p>
+        ) : null}
         {result ? <p role="alert">{result.error}</p> : null}
         <div className="actions">
           <button className="button" disabled={busy}>

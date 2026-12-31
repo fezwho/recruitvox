@@ -32,6 +32,12 @@ export const routes: RouteObject[] = [
           { path: '/jobs/new', lazy: () => import('./company/JobForm') },
           { path: '/jobs/:jobId', lazy: () => import('./company/JobPage') },
           { path: '/jobs/:jobId/edit', lazy: () => import('./company/JobForm') },
+          { path: '/jobs/:jobId/questions', lazy: () => import('./company/JobQuestions') },
+          { path: '/jobs/:jobId/candidates/new', lazy: () => import('./company/CandidateForm') },
+          {
+            path: '/jobs/:jobId/candidates/:candidateId',
+            lazy: () => import('./company/CandidatePage'),
+          },
           { path: '/team', lazy: () => import('./company/Team') },
         ],
       },

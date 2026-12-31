@@ -25,3 +25,6 @@ dist/
 
 # Your own CV, for trying the interviewer
 cv.local.txt
+
+# Uploaded files while developing
+/storage/

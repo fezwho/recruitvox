@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,6 +19,13 @@ class Settings(BaseSettings):
     # Which copy of the interviewer takes the call. "local" is the one `npm run dev` starts,
     # so developing never picks up real interviews. Set it to "" in production.
     agent_deployment: str = "local"
+
+    # Where uploaded files are kept. Never a folder that a web server shows to visitors.
+    storage_dir: Path = Path("../../storage")
+
+    # LiveKit Inference: many AI models behind one address, paid from the LiveKit credits.
+    inference_url: str = "https://agent-gateway.livekit.cloud/v1"
+    drafting_model: str = "openai/gpt-6.1-terra"
 
     # Kept short during development. Companies will choose this per job later.
     interview_seconds: int = Field(default=240, ge=60, le=3600)

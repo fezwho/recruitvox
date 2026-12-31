@@ -53,13 +53,30 @@
   justify-content: space-between;
 }
 
+.title {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.title a {
+  justify-self: start;
+}
+
+.next {
+  padding: 1rem;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
 .company section {
   display: grid;
   gap: 1rem;
   margin-top: 1rem;
 }
 
-.company > .link {
+.company > .link,
+.company section > .link,
+.form > .link {
   justify-self: start;
 }
 
@@ -99,6 +116,18 @@ textarea {
   background: var(--paper);
 }
 
+::file-selector-button {
+  margin-inline-end: 0.75rem;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
 input::placeholder {
   color: var(--muted);
 }
@@ -110,6 +139,8 @@ select {
 
 textarea {
   resize: vertical;
+  /* Grows with the text, in browsers that can. */
+  field-sizing: content;
 }
 
 .pair {
@@ -185,7 +216,7 @@ textarea {
 }
 
 .job-row span {
-  width: 6rem;
+  min-width: 6rem;
   text-align: end;
   color: var(--muted);
 }
@@ -222,6 +253,42 @@ textarea {
 .description {
   max-width: 65ch;
   white-space: pre-line;
+}
+
+summary {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+/* Questions, in the order they are asked */
+.questions {
+  display: grid;
+  gap: 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.questions li {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.questions li + li {
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+}
+
+.questions p {
+  max-width: 65ch;
+}
+
+.questions .asked {
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.questions .actions {
+  gap: 1.25rem;
 }
 
 /* Team */

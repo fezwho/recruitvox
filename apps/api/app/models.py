@@ -3,7 +3,17 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, MetaData, String, Text, func
+from sqlalchemy import (
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -44,6 +54,20 @@ def _company_id() -> Mapped[uuid.UUID]:
 
 def _created_at() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HasQuestions:
+    """Interview questions, and whether a person approved exactly these ones."""
+
+    # In the order to ask them: [{"text": ..., "good_answer": ...}]
+    questions: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    questions_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def approved(self) -> bool:
+        return self.questions_approved_at is not None
 
 
 class Company(Base):
@@ -100,7 +124,7 @@ class TeamInvite(Base):
     company: Mapped[Company] = relationship()
 
 
-class Job(Base):
+class Job(HasQuestions, Base):
     __tablename__ = "jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -115,3 +139,24 @@ class Job(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Candidate(HasQuestions, Base):
+    __tablename__ = "candidates"
+    __table_args__ = (UniqueConstraint("job_id", "email"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = _company_id()
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(320))  # always lowercase
+    cv_key: Mapped[str] = mapped_column(String(200))  # where storage.py keeps the original file
+    cv_text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+
+    job: Mapped[Job] = relationship()
+
+    @property
+    def ready(self) -> bool:
+        """The gate: without this, no interview link may be made for the candidate."""
+        return self.approved and self.job.approved

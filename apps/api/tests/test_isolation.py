@@ -1,7 +1,10 @@
 """One company must never see or change another company's data."""
 
+import re
+
 import pytest
 from conftest import browser
+from test_candidates import add_candidate
 from test_jobs import JOB
 
 from app.main import app
@@ -28,12 +31,16 @@ PRIVATE = [
 
 
 def test_the_list_of_private_addresses_is_not_empty():
-    assert len(PRIVATE) >= 12
+    assert len(PRIVATE) >= 20
 
 
 @pytest.mark.parametrize(("method", "path"), PRIVATE)
 def test_every_private_address_needs_a_login(db, method, path):
-    url = path.replace("{job_id}", ID).replace("{member_id}", ID).replace("{invite_id}", ID)
+    url = re.sub(r"{\w+}", ID, path)
+    if (method, path) == ("post", "/api/jobs/{job_id}/candidates"):
+        # The form is read before the login is checked, so it has to be complete.
+        assert add_candidate(browser(), ID).status_code == 401
+        return
     assert browser().request(method, url).status_code == 401
 
 
@@ -58,3 +65,21 @@ def test_another_company_cannot_see_or_cancel_invites(owner, stranger):
     assert stranger.get("/api/invites").json() == []
     assert stranger.delete(f"/api/invites/{invite['id']}").status_code == 404
     assert len(owner.get("/api/invites").json()) == 1
+
+
+def test_another_company_cannot_reach_a_candidate(owner, stranger, files):
+    job_url = f"/api/jobs/{owner.post('/api/jobs', json=JOB).json()['id']}"
+    url = f"/api/candidates/{add_candidate(owner, job_url.rpartition('/')[2]).json()['id']}"
+    questions = {"questions": [], "approved": False}
+
+    assert stranger.get(f"{job_url}/candidates").status_code == 404
+    assert add_candidate(stranger, job_url.rpartition("/")[2]).status_code == 404
+    assert stranger.put(f"{job_url}/questions", json=questions).status_code == 404
+    assert stranger.post(f"{job_url}/questions/draft").status_code == 404
+    assert stranger.get(url).status_code == 404
+    assert stranger.get(f"{url}/cv").status_code == 404
+    assert stranger.put(f"{url}/questions", json=questions).status_code == 404
+    assert stranger.post(f"{url}/questions/draft").status_code == 404
+    assert stranger.delete(url).status_code == 404
+    assert owner.get(url).status_code == 200
+    assert len(files()) == 1

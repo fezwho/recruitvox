@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. Companies can sign up, invite their team and post jobs. You can also hold a short video call with the AI interviewer, which still uses a sample job and CV. CV upload, question approval, candidate links and reports come next.
+**Status:** in development. Companies can sign up, invite their team, post jobs, upload CVs, and approve interview questions that AI drafts for the job and for each CV. You can also hold a short video call with the AI interviewer, which still uses a sample job and CV. Candidate links and reports come next.
 
 ![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -33,13 +33,22 @@ Open http://localhost:5173.
 ```sh
 npm test                    # lint, build and tests for all three apps
 npm run test:interviewer    # how the interviewer handles difficult moments
+npm run test:drafting       # which questions the AI drafts
 ```
 
-The second command talks to the real model, so it needs your LiveKit keys and uses a little of your free credit. It covers things like vague answers, "I don't know", asking for the score, insults, and attempts to change the rules.
+The last two ask the real models, so they need your LiveKit keys and use a little of your free credit. The interviewer tests cover things like vague answers, "I don't know", asking for the score, insults, and attempts to change the rules.
+
+## CVs and questions
+
+- The API reads the text from a PDF or Word file. It checks what the file really is, how large it unpacks, and gives a reason when it can't be read, such as a scan or a password.
+- A language model drafts questions with notes on what a good answer shows. The answer must fit a fixed JSON structure, and the model is told never to ask about private topics such as age, health or family.
+- The CV and job are passed to the model as information, not instructions. The live tests use a CV that contains private details and an attempt to change the rules.
+- A candidate is ready only when a person has approved both the job's questions and the candidate's own. Changing a question or the job removes the approval.
+- Files are kept in `storage/`, which Git ignores, under names the server chooses. Only the company that uploaded a CV can download it.
 
 ## Accounts and security
 
-- Three roles: owners manage the team, recruiters edit jobs, viewers read. The API checks the role on every request.
+- Three roles: owners manage the team, recruiters edit jobs, candidates and questions, viewers read. The API checks the role on every request.
 - Every query is limited to the company of the person who is logged in. Tests try to read and change another company's data, and check that every private address needs a login.
 - Passwords are hashed with Argon2id. Sessions live in the database, so logging out or removing someone works immediately, and only hashes of session and invite secrets are stored.
 - The session cookie needs HTTPS or localhost. Safari does not accept it on localhost, so use Chrome, Edge or Firefox for local development.

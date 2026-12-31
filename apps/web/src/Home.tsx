@@ -57,8 +57,8 @@ export default function Home() {
           <section>
             <h2>What works today</h2>
             <p>
-              Company accounts, teams, job posts and a sample interview. CVs, candidate links and
-              reports are being built.
+              Company accounts, teams, jobs, CVs, questions drafted by AI and approved by you, and a
+              sample interview. Candidate links and reports are being built.
             </p>
           </section>
         </div>

@@ -9,6 +9,9 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 # Long, with no rules about symbols: current NIST and OWASP advice for a password used alone.
 NewPassword = Annotated[str, Field(min_length=15, max_length=128)]
 
+MAX_QUESTION = 500
+MAX_GOOD_ANSWER = 1000
+
 
 class Input(BaseModel):
     # Refuse unknown fields, so sending a "company_id" or "role" is an error and not ignored.
@@ -17,3 +20,8 @@ class Input(BaseModel):
 
 class Output(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class Question(Output):
+    text: str
+    good_answer: str  # for the company only, never for the candidate

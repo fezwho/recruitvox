@@ -4,7 +4,25 @@ export type Member = { id: string; name: string; email: string; role: Role }
 export type Invite = { id: string; email: string; role: Role; expires_at: string }
 export type JobSummary = { id: string; title: string; level: string; interview_minutes: number }
 export type LookingFor = { text: string; importance: string }
-export type Job = JobSummary & { description: string; looking_for: LookingFor[] }
+export type Question = { text: string; good_answer: string }
+export type Job = JobSummary & {
+  description: string
+  looking_for: LookingFor[]
+  questions: Question[]
+  approved: boolean
+}
+export type CandidateSummary = {
+  id: string
+  name: string
+  email: string
+  approved: boolean
+  ready: boolean
+}
+export type Candidate = CandidateSummary & {
+  job: { id: string; title: string; approved: boolean }
+  cv_text: string
+  questions: Question[]
+}
 
 export class ApiError extends Error {
   status: number
@@ -14,12 +32,13 @@ export class ApiError extends Error {
   }
 }
 
-/** Call our API. The login cookie travels along by itself. */
+/** Call our API, with JSON or a form with a file. The login cookie travels along by itself. */
 export async function api<T = void>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const json = body !== undefined && !(body instanceof FormData)
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: json ? { 'Content-Type': 'application/json' } : undefined,
+    body: json ? JSON.stringify(body) : (body as FormData | undefined),
   })
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
