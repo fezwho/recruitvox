@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { useFetcher, useRevalidator } from 'react-router'
-import { api, type Interview } from '../api'
-import { IMPORTANCE, outOfFive } from './options'
+import { api, type Interview, type Quote } from '../api'
+import { IMPORTANCE, outOfFive, PRACTICAL } from './options'
+import { inParts } from './parts'
 import { useCanEdit } from './session'
 
 /** The result in short. While the report is being written, it appears here by itself. */
@@ -63,9 +64,23 @@ function Missing() {
 
 type ScoresProps = { report: Interview['report']; timeButton: (at: string) => ReactNode }
 
-/** Every score with the words behind it, and what became of the approved questions. */
+const NO_ANSWER = { declined: "Didn't want to say", missing: 'No answer' }
+
+/** Every score with the words behind it, what isn't scored, and the approved questions. */
 export function Scores({ report, timeButton }: ScoresProps) {
   if (!report) return null
+  const { presentation, details = [] } = report
+  const quoted = (quotes: Quote[]) =>
+    quotes.length ? (
+      <ul className="turns">
+        {quotes.map((quote, number) => (
+          <li key={number}>
+            {timeButton(quote.at)}
+            <q>{quote.text}</q>
+          </li>
+        ))}
+      </ul>
+    ) : null
   return (
     <>
       <section>
@@ -79,30 +94,52 @@ export function Scores({ report, timeButton }: ScoresProps) {
               </div>
               {importance ? <p className="muted">{IMPORTANCE[importance]}</p> : null}
               <p>{reason || "The candidate's own words don't support a score."}</p>
-              {quotes.length ? (
-                <ul className="turns">
-                  {quotes.map((quote, number) => (
-                    <li key={number}>
-                      {timeButton(quote.at)}
-                      <q>{quote.text}</q>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              {quoted(quotes)}
             </li>
           ))}
         </ul>
       </section>
+      {presentation ? (
+        <section>
+          <h2>How they came across</h2>
+          <p>{presentation.note}</p>
+          {quoted(presentation.quotes)}
+          <p className="muted">Based on their words only, and not part of the score.</p>
+        </section>
+      ) : null}
+      {details.length ? (
+        <section>
+          <h2>Practical details</h2>
+          <ul className="rows findings">
+            {details.map(({ text, status, answer, quotes }) => (
+              <li key={text}>
+                <h3>{PRACTICAL[text] ?? text}</h3>
+                {status === 'answered' ? (
+                  <p>{answer}</p>
+                ) : (
+                  <p className="muted">{NO_ANSWER[status]}</p>
+                )}
+                {quoted(quotes)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section>
         <h2>Approved questions</h2>
-        <ol className="rows findings">
-          {report.questions.map(({ text, asked, answer }, index) => (
-            <li key={index}>
-              <h3>{text}</h3>
-              {asked ? <p>{answer}</p> : <p className="muted">Not asked</p>}
-            </li>
-          ))}
-        </ol>
+        {inParts(report.questions).map(({ part, items }) => (
+          <div key={part} className="part">
+            {part ? <h3>{part}</h3> : null}
+            <ol className="rows findings">
+              {items.map(({ text, asked, answer }, index) => (
+                <li key={index}>
+                  {part ? <h4>{text}</h4> : <h3>{text}</h3>}
+                  {asked ? <p>{answer}</p> : <p className="muted">Not asked</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
       </section>
     </>
   )

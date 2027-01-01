@@ -11,10 +11,13 @@ import {
 } from 'react-router'
 import { api, type Job } from '../api'
 import Field from './Field'
-import { IMPORTANCE, LEVELS } from './options'
+import { IMPORTANCE, LEVELS, PRACTICAL } from './options'
 import { attempt, load, useCanEdit } from './session'
 
 const MAX_ITEMS = 10
+const MAX_OWN = 3
+const LENGTHS = [5, 10, 15, 20, 30, 45, 60]
+const USUAL_QUESTIONS = ['next_job', 'expected_salary', 'notice_period', 'location']
 
 /** One form for both a new job (no jobId in the address) and changing an existing one. */
 export function loader({ params, request }: LoaderFunctionArgs) {
@@ -41,6 +44,11 @@ export function Component() {
   const [items, setItems] = useState(() =>
     (job?.looking_for ?? [{ text: '', importance: 'must' }]).map((item, key) => ({ key, ...item })),
   )
+  const [own, setOwn] = useState(() =>
+    (job?.practical_own ?? []).map((text, key) => ({ key, text })),
+  )
+  const length = job?.interview_minutes ?? 20
+  const lengths = [...new Set([...LENGTHS, length])].sort((a, b) => a - b)
   const title = job ? 'Edit job' : 'Post a job'
 
   if (!canEdit) return <p>Viewers can't change jobs. Ask an owner of your team for access.</p>
@@ -58,6 +66,10 @@ export function Component() {
         looking_for: form
           .getAll('text')
           .map((text, index) => ({ text: String(text), importance: importance[index] })),
+        practical: form.getAll('practical').map(String),
+        practical_own: form.getAll('practical_own').map(String),
+        team_values: String(form.get('team_values')),
+        tell_candidates: String(form.get('tell_candidates')),
       },
       { method: 'post', encType: 'application/json' },
     )
@@ -76,14 +88,16 @@ export function Component() {
               <Options of={LEVELS} />
             </select>
           </div>
-          <Field
-            label="Interview length in minutes"
-            name="interview_minutes"
-            type="number"
-            min={4}
-            max={60}
-            defaultValue={job?.interview_minutes ?? 20}
-          />
+          <div className="field">
+            <label htmlFor="interview_minutes">Interview length</label>
+            <select id="interview_minutes" name="interview_minutes" defaultValue={length}>
+              {lengths.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {minutes} minutes
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="field">
           <label htmlFor="description">Job description</label>
@@ -141,8 +155,73 @@ export function Component() {
             </button>
           ) : null}
         </fieldset>
+        <fieldset className="checks">
+          <legend>Practical questions</legend>
+          <p className="muted">Asked near the end. The answers never change the score.</p>
+          {Object.entries(PRACTICAL).map(([key, label]) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                name="practical"
+                value={key}
+                defaultChecked={(job?.practical ?? USUAL_QUESTIONS).includes(key)}
+              />
+              <span>
+                {label}
+                {key === 'current_salary' ? (
+                  <span className="muted"> (the EU and some US states don't allow this)</span>
+                ) : null}
+              </span>
+            </label>
+          ))}
+          {own.length ? (
+            <ul className="items own">
+              {own.map(({ key, text }, index) => (
+                <li key={key}>
+                  <input
+                    name="practical_own"
+                    aria-label={`Your own practical question ${index + 1}`}
+                    placeholder={index === 0 ? 'Do you have a driving licence?' : undefined}
+                    defaultValue={text}
+                    maxLength={200}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="link"
+                    aria-label={`Remove your own practical question ${index + 1}`}
+                    onClick={() => setOwn(own.filter((item) => item.key !== key))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {own.length < MAX_OWN ? (
+            <button
+              type="button"
+              className="link"
+              onClick={() => setOwn([...own, { key: nextKey.current++, text: '' }])}
+            >
+              Add your own practical question
+            </button>
+          ) : null}
+        </fieldset>
+        <LongField
+          label="How your team works (optional)"
+          name="team_values"
+          defaultValue={job?.team_values}
+          hint="The report scores how well a candidate fits this. Candidates don't see it."
+        />
+        <LongField
+          label="What you tell candidates (optional)"
+          name="tell_candidates"
+          defaultValue={job?.tell_candidates}
+          hint="Such as the pay range, benefits and next steps. Candidates can read it, and the interviewer answers their questions from it."
+        />
         {job?.approved ? (
-          <p>If you change the job, its questions need to be approved again.</p>
+          <p>If you change the job, its interview plan needs to be approved again.</p>
         ) : null}
         {result ? <p role="alert">{result.error}</p> : null}
         <div className="actions">
@@ -155,6 +234,27 @@ export function Component() {
         </div>
       </form>
     </>
+  )
+}
+
+type LongFieldProps = { label: string; name: string; defaultValue?: string; hint: string }
+
+function LongField({ label, name, defaultValue, hint }: LongFieldProps) {
+  return (
+    <div className="field">
+      <label htmlFor={name}>{label}</label>
+      <textarea
+        id={name}
+        name={name}
+        rows={3}
+        maxLength={3000}
+        defaultValue={defaultValue}
+        aria-describedby={`${name}-hint`}
+      />
+      <p id={`${name}-hint`} className="muted">
+        {hint}
+      </p>
+    </div>
   )
 }
 

@@ -12,6 +12,7 @@ from app import storage
 from app.cv import MAX_BYTES, UnreadableCv, read_cv
 from app.jobs import get_job
 from app.models import Candidate, Interview, InterviewState, ReportState, User
+from app.plan import Part, Plan
 from app.schemas import Email, Name, Output, Question
 from app.security import CurrentUser, Db, EditorUser
 
@@ -46,17 +47,12 @@ class JobTitle(Output):
     title: str
     interview_minutes: int
     approved: bool
-
-
-class PlanOut(Output):
-    minutes: int
-    questions: list[Question]
-    fits: int
+    parts: list[Part]
 
 
 class CandidateOut(CandidateSummary):
     job: JobTitle
-    plan: PlanOut
+    plan: Plan
     cv_text: str
     questions: list[Question]
 

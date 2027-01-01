@@ -72,6 +72,35 @@
   padding-inline-start: 1.1rem;
 }
 
+.lobby-info table {
+  width: 100%;
+  max-width: 22rem;
+  border-collapse: collapse;
+}
+
+.lobby-info caption {
+  padding-bottom: 0.5rem;
+  font-weight: 500;
+  text-align: start;
+}
+
+.lobby-info :is(th, td) {
+  padding-block: 0.25rem;
+  font-weight: 400;
+  text-align: start;
+}
+
+.lobby-info td {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.lobby-info details p {
+  white-space: pre-line;
+}
+
 .lobby-info form {
   display: grid;
   gap: 1.5rem;
@@ -154,6 +183,12 @@
   grid-row: 1 / -1;
   align-content: center;
   gap: 2rem;
+}
+
+.stage .part {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 0.75rem 1rem;
 }
 
 .voice {

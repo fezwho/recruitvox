@@ -23,5 +23,6 @@ class Output(BaseModel):
 
 
 class Question(Output):
+    part: str = ""  # the ID of a part of the plan. Without a known one, it goes to the first topic
     text: str
     good_answer: str  # for the company only, never for the candidate

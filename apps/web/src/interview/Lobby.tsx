@@ -12,7 +12,7 @@ type Props = { invitation: Invitation; onJoin: () => void; joining: boolean; err
  * never starts (and bills) an interview.
  */
 export default function Lobby({ invitation, onJoin, joining, error }: Props) {
-  const { company, role, candidate, minutes, state } = invitation
+  const { company, role, candidate, minutes, parts, about, state } = invitation
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [asking, setAsking] = useState(false)
   const [refused, setRefused] = useState(false)
@@ -64,7 +64,10 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
           ) : null}
           <ul>
             <li>You'll talk with an AI interviewer, not a person, for about {minutes} minutes.</li>
-            <li>Speak naturally. Pause to think, or interrupt it if you need to.</li>
+            <li>
+              Speak naturally. Pause to think, or interrupt it if you need to. It may interrupt a
+              long answer too, so that there is time for everything.
+            </li>
             <li>
               AI scores what you say. Your accent and how you look don't count. A person at{' '}
               {company} reads the report and decides.
@@ -75,8 +78,27 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
               when another face appears. A person checks these notes, and they never change your
               score.
             </li>
-            <li>If you lose the connection, open this link again within a minute.</li>
+            <li>If you lose the connection, open this link again within three minutes.</li>
           </ul>
+          {parts.length ? (
+            <table>
+              <caption>What you'll talk about</caption>
+              <tbody>
+                {parts.map((part) => (
+                  <tr key={part.title}>
+                    <th scope="row">{part.title}</th>
+                    <td>{part.minutes} min</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {about ? (
+            <details>
+              <summary>What {company} wants you to know</summary>
+              <p>{about}</p>
+            </details>
+          ) : null}
           {stream ? (
             <form
               onSubmit={(event) => {

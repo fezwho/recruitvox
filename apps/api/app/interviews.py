@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app import mail, reports, storage
 from app.candidates import InterviewSummary, get_candidate
 from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
+from app.plan import PartKind, Plan, Practical
 from app.schemas import Input, Output
 from app.scoring import Report
 from app.security import CurrentUser, Db, EditorUser, new_token
@@ -22,6 +23,8 @@ router = APIRouter(prefix="/api/candidates/{candidate_id}/interview")
 
 class NewLink(Input):
     days: Annotated[int, Field(ge=1, le=30)]
+    # In percent, for a candidate who needs more time, for example because of a disability.
+    extra_time: Literal[0, 25, 50] = 0
 
 
 class CreatedLink(InterviewSummary):
@@ -33,6 +36,12 @@ class Turn(Output):
     speaker: Literal["interviewer", "candidate"]
     text: str
     at: datetime
+    part: str | None = None  # the title. The first interviews had no parts
+
+
+class PartProgress(Output):
+    title: str
+    reached: bool
 
 
 class RecordingOut(Output):
@@ -47,6 +56,9 @@ class MomentOut(Output):
 
 
 class InterviewOut(InterviewSummary):
+    minutes: int
+    progress: list[PartProgress]
+    broke_off: bool  # a failure on our side ended the call
     transcript: list[Turn] | None
     recordings: list[RecordingOut]
     watched: bool
@@ -72,13 +84,14 @@ def create_link(candidate_id: UUID, body: NewLink, user: EditorUser, db: Db) -> 
         db.delete(old)
         db.flush()
     token, token_hash = new_token()
+    plan = candidate.plan_with(body.extra_time)
     interview = Interview(
         company_id=user.company_id,
         candidate_id=candidate.id,
         token_hash=token_hash,
         expires_at=datetime.now(UTC) + timedelta(days=body.days),
-        minutes=candidate.job.interview_minutes,
-        brief=_brief(candidate, user),
+        minutes=plan.minutes,
+        brief=_brief(candidate, user, plan, body.extra_time),
     )
     db.add(interview)
     send = partial(
@@ -87,7 +100,7 @@ def create_link(candidate_id: UUID, body: NewLink, user: EditorUser, db: Db) -> 
         name=candidate.name,
         company=user.company.name,
         role=candidate.job.title,
-        minutes=candidate.plan.minutes,
+        minutes=plan.minutes,
         until=interview.expires_at,
         token=token,
         reply_to=user.email,
@@ -150,7 +163,7 @@ def _get_interview(db: Db, user: User, candidate_id: UUID) -> Interview:
     return interview
 
 
-def _brief(candidate: Candidate, user: User) -> dict:
+def _brief(candidate: Candidate, user: User, plan: Plan, extra_time: int) -> dict:
     job = candidate.job
     return {
         "company": user.company.name,
@@ -158,7 +171,18 @@ def _brief(candidate: Candidate, user: User) -> dict:
         "level": job.level,
         "job_description": job.description,
         "looking_for": job.looking_for,
-        "questions": candidate.plan.questions,
+        "team_values": job.team_values,
+        "tell_candidates": job.tell_candidates,
+        "current_salary": Practical.current_salary in job.practical,
+        "extra_time": extra_time,
+        "parts": [part.model_dump(mode="json") for part in plan.parts],
+        # The ones that count for the score.
+        "questions": [
+            {"part": part.title, **question.model_dump()}
+            for part in plan.parts
+            if part.kind in (PartKind.opening, PartKind.topic)
+            for question in part.questions
+        ],
         "candidate": candidate.name,
         "cv": candidate.cv_text,
     }

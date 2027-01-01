@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from livekit import api
-from openai import OpenAI, OpenAIError
+from openai import OpenAI, OpenAIError, RateLimitError
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
@@ -11,6 +11,10 @@ from app.config import settings
 
 class ModelFailed(Exception):
     """The model gave no usable answer."""
+
+
+class OutOfCredits(ModelFailed):
+    """LiveKit's allowance for the month is used up, so trying again doesn't help."""
 
 
 def ask[Answer: BaseModel](
@@ -46,6 +50,9 @@ def ask[Answer: BaseModel](
                 extra_headers={"X-LiveKit-Inference-Priority": "low"},
             )
     except (OpenAIError, ValidationError) as exc:
+        # The same status also means "too many requests this minute", which does pass.
+        if isinstance(exc, RateLimitError) and "MaxGatewayCredits" in exc.response.text:
+            raise OutOfCredits("The LiveKit credits for this month are used up") from exc
         raise ModelFailed(f"The model did not answer: {type(exc).__name__}") from exc
     if not completion.choices or not (answer := completion.choices[0].message.parsed):
         raise ModelFailed("The model did not answer in the right form")

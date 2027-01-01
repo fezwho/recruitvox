@@ -9,6 +9,7 @@ import {
 import { api, type Candidate, type Interview } from '../api'
 import DeleteButton from './DeleteButton'
 import { day, MOMENTS } from './options'
+import { inParts } from './parts'
 import { Overall, Scores } from './Report'
 import { attempt, load } from './session'
 
@@ -89,6 +90,11 @@ export function Component() {
           </p>
         ) : null}
       </div>
+      <Unreached
+        interview={interview}
+        name={candidate.name}
+        talked={turns.length ? Date.parse(turns.at(-1)!.at) - start : 0}
+      />
       <Overall interview={interview} path={`/candidates/${candidate.id}/interview`} />
       {recordings.length ? (
         recordings.map(({ id }, index) =>
@@ -159,17 +165,22 @@ export function Component() {
       <section>
         <h2>Transcript</h2>
         {turns.length ? (
-          <ol className="turns">
-            {turns.map(({ speaker, text, at }, index) => (
-              <li key={index} className={speaker}>
-                {timeButton(at)}
-                <div>
-                  <strong>{speaker === 'candidate' ? candidate.name : 'Interviewer'}</strong>
-                  <p>{text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          inParts(turns).map(({ part, items }, group) => (
+            <div key={group} className="part">
+              {part ? <h3>{part}</h3> : null}
+              <ol className="turns">
+                {items.map(({ speaker, text, at }, index) => (
+                  <li key={index} className={speaker}>
+                    {timeButton(at)}
+                    <div>
+                      <strong>{speaker === 'candidate' ? candidate.name : 'Interviewer'}</strong>
+                      <p>{text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))
         ) : (
           <p>There is no transcript yet.</p>
         )}
@@ -179,6 +190,25 @@ export function Component() {
         question="Delete the recording, the transcript and the report for good?"
       />
     </>
+  )
+}
+
+type UnreachedProps = { interview: Interview; name: string; talked: number }
+
+/** An interview that ended early says so, because its scores rest on less. */
+function Unreached({ interview, name, talked }: UnreachedProps) {
+  const { minutes, progress, broke_off } = interview
+  const missed = progress.filter(({ reached }) => !reached).map(({ title }) => title)
+  if (!missed.length && !broke_off) return null
+  return (
+    <p>
+      {broke_off ? 'A technical problem on our side ended this interview' : 'This interview ended'}{' '}
+      after {Math.round(talked / 60_000)} of {minutes} minutes.
+      {missed.length ? ` Not reached: ${missed.join(', ')}.` : null}
+      {broke_off
+        ? ` It was not ${name}'s fault. To try again, delete this interview and send a new link.`
+        : null}
+    </p>
   )
 }
 

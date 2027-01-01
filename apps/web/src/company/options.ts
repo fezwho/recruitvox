@@ -13,6 +13,18 @@ export const IMPORTANCE: Record<string, string> = {
   nice: 'Nice to have',
 }
 
+/** Questions about conditions. Their wording is in PRACTICAL_QUESTIONS in apps/api/app/plan.py. */
+export const PRACTICAL: Record<string, string> = {
+  next_job: 'What they want from their next job',
+  expected_salary: 'Expected salary',
+  notice_period: 'Notice period or start date',
+  location: 'Location',
+  working_hours: 'Working hours',
+  right_to_work: 'Right to work',
+  other_offers: 'Other offers or deadlines',
+  current_salary: 'Current salary',
+}
+
 export const ROLES: Record<string, string> = {
   owner: 'Owner',
   recruiter: 'Recruiter',

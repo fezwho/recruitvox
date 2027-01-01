@@ -3,7 +3,7 @@ import asyncio
 from livekit import rtc
 from livekit.agents import AgentSession, UserStateChangedEvent
 
-from clock import end_call
+from goodbye import end_call
 
 # How long nobody speaks before the first check-in, and between check-ins.
 SILENCE_SECONDS = 20

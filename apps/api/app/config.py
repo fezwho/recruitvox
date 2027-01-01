@@ -44,9 +44,9 @@ class Settings(BaseSettings):
     # Costs more than the one above, but gives the same answers the same scores every time.
     scoring_model: str = "openai/gpt-6.2-sol"
 
-    # Companies choose a length per job. This caps it at 4 minutes to save credits while
-    # developing. Set it to 3600 in production.
-    max_interview_seconds: int = Field(default=240, ge=60, le=3600)
+    # Companies choose a length per job. Lower this to squeeze every interview into less time, for
+    # example to save credits. The default leaves room for 60 minutes plus half of that extra.
+    max_interview_seconds: int = Field(default=5400, ge=60, le=5400)
 
 
 settings = Settings()

@@ -73,8 +73,9 @@ def test_another_company_cannot_reach_a_candidate(owner, stranger, files):
 
     assert stranger.get(f"{job_url}/candidates").status_code == 404
     assert add_candidate(stranger, job_url.rpartition("/")[2]).status_code == 404
-    assert stranger.put(f"{job_url}/questions", json=questions).status_code == 404
-    assert stranger.post(f"{job_url}/questions/draft").status_code == 404
+    plan = questions | {"parts": owner.get(job_url).json()["parts"]}
+    assert stranger.put(f"{job_url}/plan", json=plan).status_code == 404
+    assert stranger.post(f"{job_url}/plan/draft").status_code == 404
     assert stranger.get(url).status_code == 404
     assert stranger.get(f"{url}/cv").status_code == 404
     assert stranger.put(f"{url}/questions", json=questions).status_code == 404

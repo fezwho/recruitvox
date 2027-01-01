@@ -67,7 +67,7 @@ def scoring(monkeypatch):
     def not_now(brief, turns):
         raise ModelFailed("Tests don't ask the model")
 
-    monkeypatch.setattr("app.reports.score_interview", not_now)
+    monkeypatch.setattr("app.reports.write_report", not_now)
 
 
 class FakeMailServer:

@@ -1,6 +1,6 @@
 import pytest
 from cv_files import TEXT, docx, pdf
-from test_jobs import JOB
+from test_jobs import JOB, save_plan
 
 
 def add_candidate(client, job_id, name="Alex Morgan", email="Alex@mail.com", cv=None):
@@ -81,10 +81,12 @@ def test_viewers_can_only_read(viewer, job, candidate):
     assert viewer.get(f"{url}/cv").status_code == 200
     assert add_candidate(viewer, job["id"], email="b@mail.com").status_code == 403
     assert viewer.delete(url).status_code == 403
-    for target in (url, f"/api/jobs/{job['id']}"):
-        body = {"questions": [], "approved": False}
-        assert viewer.put(f"{target}/questions", json=body).status_code == 403
-        assert viewer.post(f"{target}/questions/draft").status_code == 403
+    body = {"questions": [], "approved": False}
+    assert viewer.put(f"{url}/questions", json=body).status_code == 403
+    assert viewer.post(f"{url}/questions/draft").status_code == 403
+    job_url = f"/api/jobs/{job['id']}"
+    assert save_plan(viewer, job_url, []).status_code == 403
+    assert viewer.post(f"{job_url}/plan/draft").status_code == 403
 
 
 def test_recruiters_can_add_candidates(recruiter, job):

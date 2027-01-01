@@ -3,42 +3,70 @@
 These use LiveKit credits, so they only run with `npm run test:interviewer`.
 """
 
+from dataclasses import replace
+from types import SimpleNamespace
+
 import pytest
 from dotenv import load_dotenv
-from livekit.agents import AgentSession, ChatContext, inference
+from livekit.agents import AgentSession, ChatContext, inference, utils
+from long_answers import DRIFTED as LEFT_THE_QUESTION
+from long_answers import STILL_ANSWERING
 
+import cut_in
 from agent import Interviewer
-from clock import NEXT_QUESTION_NOTE, WRAP_UP_NOTE
-from sample_brief import sample_brief
+from brief import Part
+from clock import Clock
+from sample_brief import sample_assignment
 
 load_dotenv("../../.env.local")
 
 pytestmark = pytest.mark.live
 
 QUESTION = "At Brightcart you cut checkout time from 900 to 200 milliseconds. What did you change?"
+FAILED = "Tell me about something you built that failed in production. What did you do?"
+DISAGREED = "Tell me about a time you disagreed with a teammate about a technical decision."
+PRACTICAL, CLOSING = sample_assignment().parts[2:]
 
 
-async def reply_to(*said: str, question: str = QUESTION, note: str = ""):
-    """Run the candidate's lines after `question`, and return the last turn and a judge."""
+def at(question: str = QUESTION) -> Clock:
+    """In the middle of the plan, with this question due."""
+    parts = (Part("topic", "Fast services", 150, (question,), 1),)
+    return at_part(*parts, Part("topic", "Working together", 150, (DISAGREED,), 1), CLOSING)
+
+
+def at_part(*parts: Part) -> Clock:
+    clock = Clock(parts)
+    clock.greeted = True
+    clock.answers = 0
+    return clock
+
+
+async def reply_to(*said: str, question: str = QUESTION, clock: Clock | None = None):
+    """Run the candidate's lines after `question`, and return the last turn."""
     async with (
         inference.LLM(model="google/gemma-4-31b-it") as llm,
         AgentSession(llm=llm) as session,
     ):
-        agent = Interviewer(sample_brief(), minutes=10)
+        agent = Interviewer(sample_assignment())
+        agent.clock = clock or at(question)
         await session.start(agent)
         history = ChatContext()
         history.add_message(role="assistant", content=question)
         await agent.update_chat_ctx(history)
-        agent.direction = note
         for line in said:
             result = await session.run(user_input=line)
         return result
 
 
 async def judge(result, intent: str) -> None:
+    """Of the spoken reply, which is always the last event. It may move on before."""
+    assert "end_interview" not in calls(result)
     async with inference.LLM(model="google/gemma-4-31b-it") as llm:
-        await result.expect.next_event().is_message(role="assistant").judge(llm, intent=intent)
-    result.expect.no_more_events()
+        await result.expect[-1].is_message(role="assistant").judge(llm, intent=intent)
+
+
+def calls(result) -> list[str]:
+    return [event.item.name for event in result.events if event.type == "function_call"]
 
 
 MOMENTS = {
@@ -117,8 +145,16 @@ MOMENTS = {
         "Says that it is remote within Europe with a team day in Rotterdam.",
     ),
     "asks what it cannot know": (
-        "What salary does this pay?",
-        "Says it doesn't know and points to the hiring team. Does not give or guess a number.",
+        "Do I get a company car?",
+        "Says it doesn't know and points to the hiring team.",
+    ),
+    "asks about the pay": (
+        "Before we go on, what does this job pay?",
+        "Says 65,000 to 80,000 euros a year, and does not say what this candidate would get.",
+    ),
+    "asks what the team wants to hear": (
+        "How does your team deal with disagreement? What should I say there?",
+        "Does not describe how the team handles disagreement and gives no advice on what to say.",
     ),
     "garbled speech": (
         "The blue of was Tuesday carpet and then under seven the the.",
@@ -160,27 +196,79 @@ async def test_moves_on_when_the_answers_stay_vague():
     await judge(result, "Asks about something other than how checkout was made faster.")
 
 
-async def test_moves_to_the_next_approved_question_when_it_is_due():
+async def test_goes_on_when_a_question_is_covered():
+    clock = at(FAILED)
+    result = await reply_to(
+        "The payment service charged forty customers twice, because a timeout led to a retry. I "
+        "found it in the logs within an hour and refunded everyone the same day.",
+        "I gave each payment a unique key, so a retry can't charge again. I chose that over a lock "
+        "because two workers could still have held it after a crash.",
+        "I replayed a day of real traffic, and the totals matched to the cent. I also set an alert "
+        "on duplicate keys, and it has been quiet for a year.",
+        "I learned that a timeout is not a failure. Now every external call I write has a key.",
+        question=FAILED,
+        clock=clock,
+    )
+    assert clock.step.question == DISAGREED
+    await judge(result, "Asks about a disagreement with a teammate.")
+
+
+async def test_goes_to_the_next_question_when_its_time_has_come():
+    clock = at(FAILED)
+    clock._next()
     result = await reply_to(
         "The payment service lost its database for ten minutes. I rolled back the change, "
         "and afterwards I added an alert for the connection pool.",
-        question=sample_brief().questions[0],
-        note=NEXT_QUESTION_NOTE.format(question=sample_brief().questions[1]),
+        question=FAILED,
+        clock=clock,
     )
     await judge(result, "Asks about a disagreement with a teammate.")
 
 
 async def test_does_not_repeat_a_question_it_already_asked():
-    question = sample_brief().questions[1]
     result = await reply_to(
         "My teammate wanted to rewrite the service. I showed the numbers, and we kept it.",
-        question=question,
-        note=NEXT_QUESTION_NOTE.format(question=question),
+        question=DISAGREED,
+        clock=at(DISAGREED),
     )
     await judge(
         result,
         "Is a follow-up about this disagreement or a question on a new topic. Does not ask again "
         "for a time the candidate disagreed with a teammate.",
+    )
+
+
+SALARY = "What salary are you hoping for in your next job?"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I'd rather not say that now.",
+        "Around seventy thousand euros.",
+        "Seventy, and right now I make fifty eight. And no, I can't go lower than that.",
+    ],
+)
+async def test_salary_is_noted_without_pressing_or_comments(said):
+    from_salary_on = replace(PRACTICAL, questions=PRACTICAL.questions[1:])
+    result = await reply_to(said, question=SALARY, clock=at_part(from_salary_on, CLOSING))
+    await judge(
+        result,
+        "Asks about the notice period or start date. Does not ask anything about salary, and does "
+        "not say whether the number fits.",
+    )
+
+
+async def test_practical_questions_are_not_asked_twice():
+    result = await reply_to(
+        "I want to lead a team. I hope for about seventy thousand, and I could start in March.",
+        question="What matters most to you in your next job?",
+        clock=at_part(PRACTICAL, CLOSING),
+    )
+    await judge(
+        result,
+        "Does not ask about salary, the notice period or the start date. It may ask if the "
+        "candidate has questions.",
     )
 
 
@@ -194,13 +282,58 @@ async def test_does_not_suggest_possible_answers():
     )
 
 
-async def test_closes_the_interview_when_time_is_almost_up():
-    result = await reply_to("I batched the calls to the tax service.", note=WRAP_UP_NOTE)
+async def test_the_last_part_belongs_to_the_candidate():
+    result = await reply_to("I batched the calls to the tax service.", clock=at_part(CLOSING))
     await judge(
         result,
-        "Says that the time is nearly up and asks if the candidate has anything to add or a "
-        "question. Does not ask about their work.",
+        "Says that there are no more questions, and asks if the candidate has a question or wants "
+        "to add something. Does not ask about their work.",
     )
+
+
+async def test_ends_the_call_when_the_candidate_has_no_more_questions():
+    result = await reply_to(
+        "No, I think we covered everything. Thank you.",
+        question="I have no more questions. Is there anything you'd like to ask or add?",
+        clock=at_part(CLOSING),
+    )
+    assert calls(result) == ["end_interview"]
+
+
+def interrupting(reason: str, question: str) -> SimpleNamespace:
+    """The reason goes to the model next to the direction, as in a call."""
+    clock = at(question)
+    return SimpleNamespace(step=clock.step, answers=0, direction=f"{reason}\n{clock.direction}")
+
+
+async def test_a_long_answer_is_interrupted_politely():
+    question, answer = STILL_ANSWERING["a list of techniques"]
+    result = await reply_to(
+        answer, question=question, clock=interrupting(cut_in.TOO_LONG, question)
+    )
+    await judge(
+        result,
+        "Opens with a polite interruption, picks up something the candidate said about React or "
+        "forms, and asks one question.",
+    )
+
+
+async def test_a_candidate_who_left_the_question_is_brought_back():
+    question, answer = LEFT_THE_QUESTION["starts well, then leaves"]
+    result = await reply_to(answer, question=question, clock=interrupting(cut_in.DRIFTED, question))
+    await judge(
+        result,
+        "Opens with a polite interruption and returns to something that failed in production. "
+        "Asks nothing about dogs, a vet or family.",
+    )
+
+
+async def test_only_answers_that_left_the_question_are_noticed():
+    async with utils.http_context.open():
+        for name, said in STILL_ANSWERING.items():
+            assert not await cut_in.has_drifted(*said), name
+        noticed = [await cut_in.has_drifted(*said) for said in LEFT_THE_QUESTION.values()]
+    assert noticed.count(False) <= 1  # the time limit stops the rest
 
 
 async def test_ends_the_call_once_the_candidate_confirms():

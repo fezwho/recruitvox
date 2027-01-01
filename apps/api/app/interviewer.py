@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app import reports
 from app.models import Interview
-from app.plan import interview_seconds
+from app.plan import PartKind
 from app.schemas import Input, Output
 from app.security import Db, interviewer_only
 
@@ -27,13 +27,24 @@ class Brief(Output):
     level: str
     job_description: str
     looking_for: list[str]
-    questions: list[str]
+    team_values: str
+    tell_candidates: str
+    current_salary: bool  # whether the company chose to ask about it
     candidate: str
     cv: str
 
 
-class Assignment(Output):
+class AssignedPart(Output):
+    kind: PartKind
+    title: str
     seconds: int
+    questions: list[str]  # without the notes on good answers, so it can't give them away
+    fits: int
+
+
+class Assignment(Output):
+    parts: list[AssignedPart]
+    extra_time: int
     brief: Brief
 
 
@@ -41,10 +52,12 @@ class SpokenTurn(Input):
     speaker: Literal["interviewer", "candidate"]
     text: Annotated[str, Field(max_length=20_000)]
     at: AwareDatetime
+    part: Annotated[str, Field(max_length=100)] | None = None
 
 
 class Transcript(Input):
     turns: Annotated[list[SpokenTurn], Field(max_length=2000)]
+    broke_off: bool = False
 
 
 @router.get("")
@@ -52,7 +65,11 @@ def read_brief(interview_id: UUID, db: Db) -> Assignment:
     interview = _get_interview(db, interview_id)
     brief = interview.brief
     return Assignment(
-        seconds=interview_seconds(interview.minutes),
+        parts=[
+            part | {"questions": [question["text"] for question in part["questions"]]}
+            for part in brief["parts"]
+        ],
+        extra_time=brief["extra_time"],
         brief=Brief(
             **brief
             | {
@@ -60,8 +77,6 @@ def read_brief(interview_id: UUID, db: Db) -> Assignment:
                     f"{item['text']} ({IMPORTANCE[item['importance']]})"
                     for item in brief["looking_for"]
                 ],
-                # Without the notes on good answers, so it can't give them away.
-                "questions": [question["text"] for question in brief["questions"]],
             }
         ),
     )
@@ -77,6 +92,7 @@ def save_transcript(
     if any(turn.speaker == "candidate" for turn in body.turns):
         interview.transcript = body.model_dump(mode="json")["turns"]
         interview.finished_at = datetime.now(UTC)
+        interview.broke_off = body.broke_off
         db.flush()
         reports.claim(db, interview.id)
         background.add_task(reports.write, interview.id)

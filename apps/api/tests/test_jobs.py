@@ -9,7 +9,21 @@ JOB = {
         {"text": "Designs reliable services", "importance": "must"},
         {"text": "Knows PostgreSQL", "importance": "nice"},
     ],
+    "practical": ["expected_salary", "notice_period"],
+    "practical_own": ["Can you travel once a month?"],
+    "team_values": "We review each other's work every day.",
+    "tell_candidates": "The pay is 60,000 to 70,000 euros.",
 }
+
+
+def save_plan(client, url, questions, approved=True, parts=None):
+    """`url` of the job. Questions without a part go to the first topic."""
+    body = {
+        "parts": client.get(url).json()["parts"] if parts is None else parts,
+        "questions": [{"part": "topic-1"} | question for question in questions],
+        "approved": approved,
+    }
+    return client.put(f"{url}/plan", json=body)
 
 
 @pytest.fixture
@@ -40,9 +54,13 @@ def test_job_can_be_changed_and_deleted(owner, job):
         {"title": "  "},
         {"description": ""},
         {"level": "wizard"},
-        {"interview_minutes": 3},
+        {"interview_minutes": 4},
         {"interview_minutes": 61},
         {"looking_for": []},
+        {"practical": ["age"]},
+        {"practical_own": ["x"] * 4},
+        {"team_values": "x" * 3001},
+        {"parts": []},
         {"looking_for": [{"text": "x", "importance": "must"}] * 11},
         {"looking_for": [{"text": "x", "importance": "maybe"}]},
         {"company_id": "00000000-0000-0000-0000-000000000000"},

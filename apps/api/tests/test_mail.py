@@ -4,6 +4,7 @@ import smtplib
 import pytest
 from conftest import browser
 from test_interviews import candidate, create_link, job, livekit_settings  # noqa: F401
+from test_jobs import JOB, save_plan
 from test_team import invite
 
 from app.config import settings
@@ -67,15 +68,10 @@ def test_nothing_is_emailed_when_the_request_is_refused(owner, viewer, stranger,
 
 def test_names_cannot_add_headers_or_html(owner, candidate, mailbox):  # noqa: F811
     job_id = owner.get(candidate).json()["job"]["id"]
-    job_body = owner.get(f"/api/jobs/{job_id}").json()
     title = "Dev\r\nBcc: everyone@example.com <b>x</b>"
-    fields = ("level", "interview_minutes", "description", "looking_for")
-    changed = {key: job_body[key] for key in fields} | {"title": title}
-    assert owner.put(f"/api/jobs/{job_id}", json=changed).status_code == 200
-    for target in (f"/api/jobs/{job_id}", candidate):
-        questions = owner.get(target).json()["questions"]
-        body = {"questions": questions, "approved": True}
-        assert owner.put(f"{target}/questions", json=body).status_code == 200
+    url = f"/api/jobs/{job_id}"
+    assert owner.put(url, json=JOB | {"title": title}).status_code == 200
+    assert save_plan(owner, url, owner.get(url).json()["questions"]).status_code == 200
     create_link(owner, candidate)
     [message] = mailbox.messages
     assert message["Bcc"] is None

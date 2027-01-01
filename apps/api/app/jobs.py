@@ -4,11 +4,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 from sqlalchemy import select
 
 from app import storage
 from app.models import Candidate, Job, Level, User
+from app.plan import MAX_MINUTES, MIN_MINUTES, Part, Practical, default_parts, refit
 from app.schemas import Input, Output, Question
 from app.security import CurrentUser, Db, EditorUser
 
@@ -26,14 +27,30 @@ class LookingFor(Input):
     importance: Importance
 
 
+def _each_once[Item](items: list[Item]) -> list[Item]:
+    return list(dict.fromkeys(items))
+
+
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=3000)]
+
+
 class JobInput(Input):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     description: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)
     ]
     level: Level
-    interview_minutes: Annotated[int, Field(ge=4, le=60)]
+    interview_minutes: Annotated[int, Field(ge=MIN_MINUTES, le=MAX_MINUTES)]
     looking_for: Annotated[list[LookingFor], Field(min_length=1, max_length=10)]
+    practical: Annotated[list[Practical], AfterValidator(_each_once), Field(default_factory=list)]
+    practical_own: Annotated[
+        list[
+            Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        ],
+        Field(max_length=3, default_factory=list),
+    ]
+    team_values: LongText = ""
+    tell_candidates: LongText = ""
 
 
 class JobSummary(Output):
@@ -47,6 +64,11 @@ class JobSummary(Output):
 class JobOut(JobSummary):
     description: str
     looking_for: list[LookingFor]
+    practical: list[Practical]
+    practical_own: list[str]
+    team_values: str
+    tell_candidates: str
+    parts: list[Part]
     questions: list[Question]
     approved: bool
 
@@ -61,7 +83,8 @@ def list_jobs(user: CurrentUser, db: Db) -> list[JobSummary]:
 
 @router.post("", status_code=201)
 def create_job(body: JobInput, user: EditorUser, db: Db) -> JobOut:
-    job = Job(company_id=user.company_id, **body.model_dump(mode="json"))
+    parts = default_parts(body.interview_minutes, len(body.practical + body.practical_own))
+    job = Job(company_id=user.company_id, **body.model_dump(mode="json"), parts=_plain(parts))
     db.add(job)
     db.commit()
     return JobOut.model_validate(job)
@@ -77,6 +100,9 @@ def update_job(job_id: UUID, body: JobInput, user: EditorUser, db: Db) -> JobOut
     job = get_job(db, user, job_id)
     for field, value in body.model_dump(mode="json").items():
         setattr(job, field, value)
+    parts = [Part.model_validate(part) for part in job.parts]
+    practical = len(job.practical) + len(job.practical_own)
+    job.parts = _plain(refit(parts, job.interview_minutes, practical))
     if db.is_modified(job):
         # The questions were approved for the job as it was, so a person has to look again.
         job.questions_approved_at = None
@@ -91,6 +117,10 @@ def delete_job(job_id: UUID, user: EditorUser, db: Db) -> None:
     db.delete(job)
     db.commit()
     storage.delete(*files)
+
+
+def _plain(parts: list[Part]) -> list[dict]:
+    return [part.model_dump(mode="json") for part in parts]
 
 
 def get_job(db: Db, user: User, job_id: UUID) -> Job:

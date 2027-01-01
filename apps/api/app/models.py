@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from app.plan import Plan, make_plan
+from app.plan import Part, PartKind, Plan, make_plan, practical_texts
 
 
 class Base(DeclarativeBase):
@@ -63,7 +63,7 @@ def _created_at() -> Mapped[datetime]:
 class HasQuestions:
     """Interview questions, and whether a person approved exactly these ones."""
 
-    # In the order to ask them: [{"text": ..., "good_answer": ...}]
+    # In the order to ask them: [{"part": the ID of a part of the plan, "text", "good_answer"}]
     questions: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
@@ -139,6 +139,15 @@ class Job(HasQuestions, Base):
     interview_minutes: Mapped[int]
     # What the company looks for, in its own order: [{"text": ..., "importance": ...}]
     looking_for: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Plan parts in order, as in plan.py. Their minutes always add up to interview_minutes.
+    parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Questions about conditions: the chosen ones from plan.py, and some of the company's own.
+    practical: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    practical_own: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    # How the team works, for questions and scores about working together. Candidates don't see it.
+    team_values: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # What candidates may know, such as the pay range. The interviewer can't answer anything else.
+    tell_candidates: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -168,7 +177,17 @@ class Candidate(HasQuestions, Base):
 
     @property
     def plan(self) -> Plan:
-        return make_plan(self.job.interview_minutes, self.job.questions, self.questions)
+        return self.plan_with()
+
+    def plan_with(self, extra_time: int = 0) -> Plan:
+        job = self.job
+        return make_plan(
+            [Part.model_validate(part) for part in job.parts],
+            job.questions,
+            self.questions,
+            practical_texts(job.practical, job.practical_own),
+            extra_time,
+        )
 
 
 class InterviewState(StrEnum):
@@ -201,7 +220,7 @@ class Interview(Base):
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    minutes: Mapped[int]
+    minutes: Mapped[int]  # as planned for this candidate, with any extra time
     # The job, CV and approved questions as they were when the link was made, so that a later
     # edit can't put something unapproved into the interview.
     brief: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
@@ -209,7 +228,9 @@ class Interview(Base):
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # [{"speaker": "interviewer" or "candidate", "text": ..., "at": ...}]
+    # A failure on our side ended the call, which is no fault of the candidate.
+    broke_off: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # [{"speaker": "interviewer" or "candidate", "text", "at", "part": its title}]
     transcript: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, deferred=True)
 
     # Whether the candidate's browser could check the video. "No moments" means little without it.
@@ -232,12 +253,24 @@ class Interview(Base):
         now = datetime.now(UTC)
         if self.finished_at:
             return InterviewState.finished
-        # The extra minutes cover joining, reconnecting and saying goodbye.
-        if self.started_at and now < self.started_at + timedelta(minutes=self.minutes + 5):
+        # The extra minutes cover joining, being away with the clock stopped, and the goodbye.
+        if self.started_at and now < self.started_at + timedelta(minutes=self.minutes + 10):
             return InterviewState.live
         if now >= self.expires_at:
             return InterviewState.expired
         return InterviewState.interrupted if self.started_at else InterviewState.invited
+
+    @property
+    def progress(self) -> list[dict[str, Any]]:
+        """Which parts of the plan the candidate got to. The end is not worth mentioning."""
+        reached = {
+            turn.get("part") for turn in self.transcript or [] if turn["speaker"] == "candidate"
+        }
+        return [
+            {"title": part["title"], "reached": part["title"] in reached}
+            for part in self.brief.get("parts", [])
+            if part["kind"] != PartKind.closing
+        ]
 
     @property
     def report_state(self) -> ReportState | None:

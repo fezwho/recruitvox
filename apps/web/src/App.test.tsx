@@ -50,7 +50,7 @@ vi.mock('@livekit/components-react', () => ({
   useSession,
   useSessionContext: () => session,
   useSessionMessages: () => ({ messages: [] }),
-  useAgent: () => ({ state: 'listening', attributes: { seconds_left: '240' } }),
+  useAgent: () => ({ state: 'listening', attributes: { seconds_left: '240', part: 'Databases' } }),
   SessionProvider: ({ children }: { children: React.ReactNode }) => children,
   RoomAudioRenderer: () => null,
   useTrackVolume: () => 0,
@@ -104,7 +104,13 @@ beforeEach(() => {
     role: 'Backend Developer',
     candidate: 'Alex Morgan',
     minutes: 4,
+    parts: [
+      { title: 'Opening', minutes: 1 },
+      { title: 'Databases', minutes: 3 },
+    ],
+    about: 'We pay 50 to 60 thousand.',
     state: 'invited',
+    broke_off: false,
   }
   fetched = vi.fn(async (url: string) =>
     url === '/api/interview'
@@ -136,6 +142,7 @@ test('does not start an interview when the camera is refused', async () => {
 test('joins with camera and microphone and shows the time left', async () => {
   await joinInterview()
   expect((await screen.findByRole('timer')).textContent).toBe('4:00 left')
+  expect(screen.getByText('Databases')).toBeTruthy()
   const { tracks } = session.start.mock.calls[0][0]
   expect(tracks.camera.enabled).toBe(true)
   expect(tracks.microphone.enabled).toBe(true)
@@ -154,6 +161,8 @@ test('the link opens the right interview, and its secret is sent as a header', a
   open('/interview')
   expect(await screen.findByRole('heading', { name: 'Backend Developer' })).toBeTruthy()
   expect(screen.getByText(/for about 4 minutes/)).toBeTruthy()
+  expect(screen.getByRole('row', { name: 'Databases 3 min' })).toBeTruthy()
+  expect(screen.getByText('We pay 50 to 60 thousand.')).toBeTruthy()
   const [url, { headers }] = fetched.mock.calls[0]
   expect(url).toBe('/api/interview')
   expect(headers.get('Authorization')).toBe('Bearer secret')
@@ -216,6 +225,16 @@ test('when the interviewer ends the call, the recording is saved before the fini
   expect(await screen.findByText('Interview finished')).toBeTruthy()
 })
 
+test('a failure on our side is not blamed on the candidate', async () => {
+  await joinInterview()
+  await inCall()
+  invitation = { ...invitation, state: 'finished', broke_off: true }
+  disconnect(DisconnectReason.ROOM_DELETED)
+  expect(await screen.findByText('The interview ended early')).toBeTruthy()
+  expect(screen.getByText(/it was not your fault/)).toBeTruthy()
+  expect(screen.queryByText('Interview finished')).toBeNull()
+})
+
 test('after a lost connection the candidate can join again', async () => {
   await joinInterview()
   await inCall()
@@ -272,6 +291,11 @@ test('countdown starts when the total is known and stops at zero', () => {
   expect(result.current).toBe(1)
   act(() => vi.advanceTimersByTime(5000))
   expect(result.current).toBe(0)
+  // The interviewer waited for someone who lost the connection.
+  rerender({ total: 60 })
+  expect(result.current).toBe(60)
+  act(() => vi.advanceTimersByTime(1000))
+  expect(result.current).toBe(59)
 })
 
 test('example report highlights the words behind the chosen score', () => {

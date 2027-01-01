@@ -7,7 +7,7 @@ import {
 } from 'react-router'
 import { api, type CandidateSummary, type Job } from '../api'
 import DeleteButton from './DeleteButton'
-import { IMPORTANCE, INTERVIEW_STATES, LEVELS, outOfFive } from './options'
+import { IMPORTANCE, INTERVIEW_STATES, LEVELS, outOfFive, PRACTICAL } from './options'
 import { attempt, load, useCanEdit } from './session'
 
 type JobData = { job: Job; candidates: CandidateSummary[] }
@@ -28,9 +28,9 @@ export function action({ params }: ActionFunctionArgs) {
   })
 }
 
-function questionStatus({ questions, approved }: Job) {
+function planStatus({ questions, approved }: Job) {
   if (approved) return 'Approved'
-  return questions.length ? 'Waiting for approval' : 'None yet'
+  return questions.length ? 'Waiting for approval' : 'No questions yet'
 }
 
 function candidateStatus({ ready, approved, interview }: CandidateSummary) {
@@ -40,12 +40,13 @@ function candidateStatus({ ready, approved, interview }: CandidateSummary) {
   }
   if (interview) return INTERVIEW_STATES[interview.state]
   if (ready) return 'Ready to interview'
-  return approved ? "Waiting for the job's questions" : 'Questions need approval'
+  return approved ? 'Waiting for the interview plan' : 'Questions need approval'
 }
 
 export function Component() {
   const { job, candidates } = useLoaderData<JobData>()
   const canEdit = useCanEdit()
+  const practical = [...job.practical.map((key) => PRACTICAL[key]), ...job.practical_own]
 
   return (
     <>
@@ -53,8 +54,8 @@ export function Component() {
       <h1>{job.title}</h1>
       <ul className="rows">
         <li className="job-row">
-          <Link to="questions">Questions for every candidate</Link>
-          <span>{questionStatus(job)}</span>
+          <Link to="questions">Interview plan</Link>
+          <span>{planStatus(job)}</span>
         </li>
       </ul>
       <section>
@@ -110,6 +111,24 @@ export function Component() {
               </ul>
             </dd>
           </div>
+          {practical.length ? (
+            <div>
+              <dt>Practical questions</dt>
+              <dd>{practical.join(', ')}</dd>
+            </div>
+          ) : null}
+          {job.team_values ? (
+            <div>
+              <dt>How your team works</dt>
+              <dd className="description">{job.team_values}</dd>
+            </div>
+          ) : null}
+          {job.tell_candidates ? (
+            <div>
+              <dt>Told to candidates</dt>
+              <dd className="description">{job.tell_candidates}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Description</dt>
             <dd className="description">{job.description}</dd>

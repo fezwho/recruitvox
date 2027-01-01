@@ -5,11 +5,13 @@ import logging
 import os
 from dataclasses import fields
 from datetime import UTC, datetime
+from typing import Any
 
 import aiohttp
 from livekit.agents.llm import ChatContext
 
-from brief import Brief
+from brief import Assignment, Brief, Part
+from faults import Record
 
 logger = logging.getLogger(__name__)
 
@@ -17,21 +19,26 @@ SPEAKERS = {"assistant": "interviewer", "user": "candidate"}
 RETRY_SECONDS = (1, 5, 15, 30)
 
 
-async def fetch_brief(interview_id: str) -> tuple[Brief, int]:
-    """The brief, and the length of the interview in seconds."""
+async def fetch_assignment(interview_id: str) -> Assignment:
     async with _client(timeout=10) as client, client.get(_path(interview_id)) as response:
         response.raise_for_status()
-        assignment = await response.json()
-    received = assignment["brief"]
-    brief = {field.name: received[field.name] for field in fields(Brief)}
-    return Brief(
-        **{name: tuple(v) if isinstance(v, list) else v for name, v in brief.items()}
-    ), assignment["seconds"]
+        received = await response.json()
+    return Assignment(
+        brief=_known(Brief, received["brief"]),
+        parts=tuple(_known(Part, part) for part in received["parts"]),
+        extra_time=received["extra_time"],
+    )
 
 
-async def send_transcript(interview_id: str, history: ChatContext) -> None:
+def _known[Thing](kind: type[Thing], received: dict[str, Any]) -> Thing:
+    """Only the fields we know, so that our API can add some later."""
+    values = {field.name: received[field.name] for field in fields(kind)}
+    return kind(**{name: tuple(v) if isinstance(v, list) else v for name, v in values.items()})
+
+
+async def send_transcript(interview_id: str, history: ChatContext, record: Record) -> None:
     """Tries for about a minute, because the transcript exists nowhere else."""
-    body = {"turns": to_turns(history)}
+    body = {"turns": to_turns(history, record.parts), "broke_off": record.broke_off}
     for wait in (*RETRY_SECONDS, None):
         try:
             async with (
@@ -48,8 +55,8 @@ async def send_transcript(interview_id: str, history: ChatContext) -> None:
             await asyncio.sleep(wait)
 
 
-def to_turns(history: ChatContext) -> list[dict[str, str]]:
-    """What was said, by whom and when. Leaves out instructions and tool calls."""
+def to_turns(history: ChatContext, parts: dict[str, str]) -> list[dict[str, str | None]]:
+    """What was said, by whom, when, and in which part. Leaves out instructions and tool calls."""
     return [
         {
             "speaker": SPEAKERS[item.role],
@@ -57,6 +64,7 @@ def to_turns(history: ChatContext) -> list[dict[str, str]]:
             "at": datetime.fromtimestamp(
                 item.metrics.get("started_speaking_at") or item.created_at, UTC
             ).isoformat(),
+            "part": parts.get(item.id),
         }
         for item in history.items
         if item.type == "message" and item.role in SPEAKERS and item.text_content

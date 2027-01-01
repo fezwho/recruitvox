@@ -1,6 +1,5 @@
 import json
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -8,9 +7,9 @@ from conftest import browser
 from livekit import api
 from sqlalchemy import select, update
 from test_candidates import add_candidate
-from test_jobs import JOB
+from test_jobs import JOB, save_plan
 
-from app import interview_link, plan, rooms
+from app import interview_link, rooms
 from app.config import settings
 from app.interviewer import SpokenTurn
 from app.models import Interview
@@ -42,10 +41,17 @@ def candidate(owner, job):
     """Ready for an interview."""
     created = add_candidate(owner, job.rpartition("/")[2])
     url = f"/api/candidates/{created.json()['id']}"
-    for target, question in ((job, SHARED), (url, PERSONAL)):
-        body = {"questions": [question], "approved": True}
-        assert owner.put(f"{target}/questions", json=body).status_code == 200
+    assert save_plan(owner, job, [SHARED]).status_code == 200
+    assert save_own(owner, url, [PERSONAL]).status_code == 200
     return url
+
+
+def save_own(client, url, questions, approved=True):
+    body = {
+        "questions": [{"part": "topic-1"} | question for question in questions],
+        "approved": approved,
+    }
+    return client.put(f"{url}/questions", json=body)
 
 
 @pytest.fixture
@@ -53,9 +59,9 @@ def link(owner, candidate):
     return create_link(owner, candidate)
 
 
-def create_link(client, candidate):
+def create_link(client, candidate, **options):
     """What the candidate sends along: the secret part of their link."""
-    response = client.post(f"{candidate}/interview", json={"days": 7})
+    response = client.post(f"{candidate}/interview", json={"days": 7} | options)
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
@@ -72,8 +78,10 @@ def interview_id(claims):
     return json.loads(agent.metadata)["interview_id"]
 
 
-def hand_in(claims, *turns):
-    body = {"turns": [{"speaker": s, "text": t, "at": now()} for s, t in turns]}
+def hand_in(claims, *turns, **more):
+    """Each turn is (speaker, text) or (speaker, text, part)."""
+    names = ("speaker", "text", "part")
+    body = {"turns": [dict(zip(names, t, strict=False)) | {"at": now()} for t in turns]} | more
     url = f"/api/interviewer/{interview_id(claims)}/transcript"
     assert browser().post(url, headers=INTERVIEWER, json=body).status_code == 204
 
@@ -108,13 +116,12 @@ def send(link, url, offset, piece):
 
 
 def test_no_link_before_every_question_is_approved(owner, job, candidate):
-    draft = {"questions": [SHARED], "approved": False}
-    for target in (job, candidate):
-        owner.put(f"{target}/questions", json=draft)
+    for save, target in ((save_plan, job), (save_own, candidate)):
+        save(owner, target, [SHARED], approved=False)
         refused = owner.post(f"{candidate}/interview", json={"days": 7})
         assert refused.status_code == 409
         assert "Approve" in refused.json()["detail"]
-        owner.put(f"{target}/questions", json=draft | {"approved": True})
+        save(owner, target, [SHARED])
     assert create_link(owner, candidate)
 
 
@@ -131,7 +138,15 @@ def test_the_link_shows_the_candidate_only_what_they_may_know(link):
         "role": "Backend Developer",
         "candidate": "Alex Morgan",
         "minutes": 20,
+        "parts": [
+            {"title": "Opening", "minutes": 5},
+            {"title": "Skills for the job", "minutes": 10},
+            {"title": "Practical questions", "minutes": 3},
+            {"title": "Your questions", "minutes": 2},
+        ],
+        "about": "The pay is 60,000 to 70,000 euros.",
         "state": "invited",
+        "broke_off": False,
     }
 
 
@@ -165,7 +180,7 @@ def test_the_pass_opens_one_room_and_brings_our_interviewer(owner, candidate, li
     assert not (claims.video.room_admin or claims.video.room_create or claims.video.room_record)
     [agent] = claims.room_config.agents
     assert (agent.agent_name, agent.deployment) == ("recruitvox-interviewer", "local")
-    assert claims.room_config.departure_timeout > 60  # as long as the interviewer waits
+    assert claims.room_config.departure_timeout > 180  # as long as the interviewer waits
     # The candidate can read their pass, so it holds an ID and nothing about the questions.
     assert set(json.loads(agent.metadata)) == {"interview_id"}
     assert state(owner, candidate) == "live"
@@ -220,7 +235,7 @@ def test_a_link_cannot_be_replaced_during_the_call(owner, candidate, link):
 
 def test_an_interview_that_never_ended_can_be_started_again(owner, candidate, link, db):
     start(link)
-    db.execute(update(Interview).values(started_at=datetime.now(UTC) - timedelta(minutes=26)))
+    db.execute(update(Interview).values(started_at=datetime.now(UTC) - timedelta(minutes=31)))
     db.commit()
     assert state(owner, candidate) == "interrupted"
     start(link)
@@ -239,55 +254,97 @@ def test_missing_livekit_keys_give_a_clear_error(link, monkeypatch):
 
 def test_the_interviewer_gets_the_brief_as_it_was_approved(owner, job, candidate, link):
     # Changes after the link was made need a new link.
-    new = {"questions": [SHARED | {"text": "Not approved"}], "approved": False}
-    owner.put(f"{job}/questions", json=new)
+    save_plan(owner, job, [SHARED | {"text": "Not approved"}], approved=False)
     owner.put(job, json=JOB | {"title": "Changed"})
     response = browser().get(f"/api/interviewer/{interview_id(start(link))}", headers=INTERVIEWER)
-    assert response.json()["seconds"] == 1200
+    practical = [
+        "What salary are you hoping for in your next job?",
+        "What is your notice period, or when could you start?",
+        "Can you travel once a month?",
+    ]
+    topic = [SHARED["text"], PERSONAL["text"]]
+    parts = [
+        ("opening", "Opening", 300, [], 0),
+        ("topic", "Skills for the job", 600, topic, 2),
+        ("practical", "Practical questions", 180, practical, 3),
+        ("closing", "Candidate's questions", 120, [], 0),
+    ]
+    names = ("kind", "title", "seconds", "questions", "fits")
+    assert response.json()["parts"] == [dict(zip(names, part, strict=True)) for part in parts]
+    assert response.json()["extra_time"] == 0
     assert response.json()["brief"] == {
         "company": "Harbor",
         "role": "Backend Developer",
         "level": "mid",
         "job_description": "Own the order service.",
         "looking_for": ["Designs reliable services (must have)", "Knows PostgreSQL (nice to have)"],
-        "questions": [SHARED["text"], PERSONAL["text"]],
+        "team_values": "We review each other's work every day.",
+        "tell_candidates": "The pay is 60,000 to 70,000 euros.",
+        "current_salary": False,
         "candidate": "Alex Morgan",
         "cv": "Alex Morgan, backend developer. Moved one large application to six services.",
     }
     assert "SECRET NOTE" not in response.text
 
 
-def test_the_length_can_be_capped_to_save_credits(link, monkeypatch):
+def assignment(claims):
+    return browser().get(f"/api/interviewer/{interview_id(claims)}", headers=INTERVIEWER).json()
+
+
+def test_the_length_can_be_capped_to_save_credits(owner, candidate, monkeypatch):
     monkeypatch.setattr(settings, "max_interview_seconds", 240)
+    link = create_link(owner, candidate)
     assert browser().get("/api/interview", headers=link).json()["minutes"] == 4
-    url = f"/api/interviewer/{interview_id(start(link))}"
-    assert browser().get(url, headers=INTERVIEWER).json()["seconds"] == 240
+    # Every part shrinks by the same share.
+    assert [part["seconds"] for part in assignment(start(link))["parts"]] == [60, 120, 36, 24]
 
 
-def test_a_short_interview_still_reaches_the_candidates_own_questions(
-    owner, job, candidate, monkeypatch
-):
+def test_a_candidate_can_get_extra_time(owner, candidate):
+    link = create_link(owner, candidate, extra_time=50)
+    assert browser().get("/api/interview", headers=link).json()["minutes"] == 30
+    given = assignment(start(link))
+    assert [part["seconds"] for part in given["parts"]] == [450, 900, 270, 180]
+    assert given["extra_time"] == 50
+    refused = owner.post(f"{candidate}/interview", json={"days": 7, "extra_time": 900})
+    assert refused.status_code == 422
+
+
+def test_the_current_salary_is_only_asked_when_the_company_chose_it(owner, job, candidate):
+    def asked():
+        given = assignment(start(create_link(owner, candidate)))
+        texts = [text for part in given["parts"] for text in part["questions"]]
+        assert ("What is your current salary?" in texts) == given["brief"]["current_salary"]
+        return given["brief"]["current_salary"]
+
+    other = owner.post(
+        "/api/jobs", json=JOB | {"practical": ["current_salary"], "practical_own": []}
+    )
+    url = f"/api/jobs/{other.json()['id']}"
+    save_plan(owner, url, [SHARED])
+    created = add_candidate(owner, other.json()["id"]).json()
+    assert not asked()
+    candidate = f"/api/candidates/{created['id']}"
+    save_own(owner, candidate, [PERSONAL])
+    assert asked()
+
+
+def test_a_short_part_still_reaches_the_candidates_own_questions(owner, job, candidate):
     def questions(*texts):
-        body = [{"text": text, "good_answer": ""} for text in texts]
-        return {"questions": body, "approved": True}
+        return [{"text": text, "good_answer": ""} for text in texts]
 
-    monkeypatch.setattr(settings, "max_interview_seconds", 240)
-    owner.put(f"{job}/questions", json=questions("job 1", "job 2", "job 3", "job 4"))
-    owner.put(f"{candidate}/questions", json=questions("own 1", "own 2"))
-    order = ["job 1", "own 1", "job 2", "own 2", "job 3", "job 4"]
+    parts = owner.get(job).json()["parts"]
+    minutes = {"opening": 2, "topic-1": 3, "practical": 1, "closing": 1}
+    parts = [part | {"minutes": minutes[part["id"]]} for part in parts]
+    save_plan(owner, job, questions("job 1", "job 2", "job 3", "job 4"), parts=parts)
+    save_own(owner, candidate, questions("own 1", "own 2"))
 
     # The company sees the same order as the interviewer gets, and how far it will come.
-    shown = owner.get(candidate).json()["plan"]
+    shown = owner.get(candidate).json()["plan"]["parts"][1]
+    order = ["job 1", "own 1", "job 2", "own 2", "job 3", "job 4"]
     assert [question["text"] for question in shown["questions"]] == order
-    assert (shown["minutes"], shown["fits"]) == (4, 3)
-    url = f"/api/interviewer/{interview_id(start(create_link(owner, candidate)))}"
-    assert browser().get(url, headers=INTERVIEWER).json()["brief"]["questions"] == order
-
-
-def test_the_plan_uses_the_pace_of_the_interviewer():
-    clock = Path("../agent/src/clock.py").read_text()
-    assert f"\nWRAP_UP_SECONDS = {plan.WRAP_UP_SECONDS}\n" in clock
-    assert f"\nMIN_QUESTION_SECONDS = {plan.MIN_QUESTION_SECONDS}\n" in clock
+    assert shown["fits"] == 3
+    given = assignment(start(create_link(owner, candidate)))["parts"][1]
+    assert (given["questions"], given["fits"]) == (order, 3)
 
 
 def test_only_the_interviewer_gets_in(owner, link, monkeypatch):
@@ -309,6 +366,19 @@ def test_only_the_interviewer_gets_in(owner, link, monkeypatch):
 # The result
 
 
+def test_a_failure_on_our_side_is_remembered_and_told_to_both(owner, candidate, link):
+    hand_in(start(link), ("candidate", "I built"), broke_off=True)
+    assert owner.get(f"{candidate}/interview").json()["broke_off"] is True
+    seen = browser().get("/api/interview", headers=link).json()
+    assert (seen["state"], seen["broke_off"]) == ("finished", True)
+
+
+def test_a_failure_before_the_first_answer_leaves_the_link_usable(owner, candidate, link):
+    hand_in(start(link), ("interviewer", "Hello"), broke_off=True)
+    seen = browser().get("/api/interview", headers=link).json()
+    assert (seen["state"], seen["broke_off"]) == ("invited", False)
+
+
 def test_the_transcript_finishes_the_interview_for_good(owner, candidate, link):
     claims = start(link)
     turns = [("interviewer", "Hello, are you ready?"), ("candidate", "Yes.")]
@@ -316,12 +386,26 @@ def test_the_transcript_finishes_the_interview_for_good(owner, candidate, link):
     hand_in(claims, ("candidate", "Something else"))
     saved = owner.get(f"{candidate}/interview").json()
     assert saved["state"] == "finished"
+    assert saved["minutes"] == 20
     assert [(turn["speaker"], turn["text"]) for turn in saved["transcript"]] == turns
     assert SpokenTurn(**saved["transcript"][0]).at <= datetime.now(UTC)
 
     assert browser().get("/api/interview", headers=link).json()["state"] == "finished"
     assert browser().post("/api/interview/start", headers=link, json=START).status_code == 409
     assert owner.post(f"{candidate}/interview", json={"days": 7}).status_code == 409
+
+
+def test_the_company_sees_how_far_the_interview_came(owner, candidate, link):
+    hand_in(
+        start(link),
+        ("interviewer", "Tell me about yourself.", "Opening"),
+        ("candidate", "I build APIs.", "Opening"),
+        ("interviewer", "What failed?", "Skills for the job"),
+    )
+    saved = owner.get(f"{candidate}/interview").json()
+    assert saved["transcript"][0]["part"] == "Opening"
+    assert [part["title"] for part in saved["progress"] if part["reached"]] == ["Opening"]
+    assert len(saved["progress"]) == 3  # without the candidate's own questions at the end
 
 
 def test_a_call_in_which_the_candidate_said_nothing_does_not_count(owner, candidate, link):
@@ -406,8 +490,7 @@ def test_one_link_cannot_write_to_another_interview(owner, job, candidate, link)
     start(link)
     url = record(link, b"video")
     other = add_candidate(owner, job.rpartition("/")[2], email="b@mail.com").json()["id"]
-    body = {"questions": [PERSONAL], "approved": True}
-    owner.put(f"/api/candidates/{other}/questions", json=body)
+    save_own(owner, f"/api/candidates/{other}", [PERSONAL])
     other_link = create_link(owner, f"/api/candidates/{other}")
     start(other_link)
     assert send(other_link, url, 5, b"evil").status_code == 404

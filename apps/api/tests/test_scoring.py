@@ -5,7 +5,21 @@ from scored_interviews import DEVELOPER, DEVELOPER_STRONG, turns
 
 from app import scoring
 from app.model import ModelFailed
-from app.scoring import COMMUNICATION, Answered, Judged, Judgement, Quote, score_interview
+from app.scoring import (
+    COMMUNICATION,
+    TEAM_FIT,
+    WANTS,
+    Answered,
+    Detail,
+    Details,
+    Judged,
+    Judgement,
+    Presented,
+    Quote,
+    read_details,
+    score_interview,
+    write_report,
+)
 
 TALK = turns("""
 Q: Hello Alex. What broke, Morgan?
@@ -30,6 +44,7 @@ def judgement(*scores, quotes=(SAID,), **change):
             for number, score in enumerate(scores, 1)
         ],
         questions=change.get("questions", []),
+        presentation=Presented(note=" Names their own part. ", quotes=change.get("shown", [SAID])),
         summary=change.get("summary", f"Summary {scores}"),
     )
 
@@ -175,3 +190,92 @@ def test_a_real_looking_transcript_keeps_its_numbers(judges):
     assert [line.partition(".")[0] for line in lines] == [
         str(number) for number in range(1, len(DEVELOPER_STRONG) + 1)
     ]
+
+
+def test_team_fit_is_only_judged_when_the_company_described_its_team(judges):
+    asked = judges(*[judgement(4, 4, 2, 5)] * 3)
+    report = score_interview(BRIEF | {"team_values": "We pair every day."}, TALK)
+    assert [c.text for c in report.criteria][2:] == [TEAM_FIT, COMMUNICATION]
+    assert report.overall == 3.8  # (3 x 4 + 4 + 2 + 5) / 6, so it counts once
+    assert asked[0][1]["how_the_team_works"] == "We pair every day."
+    asked = judges(*[judgement(4, 4, 5)] * 3)
+    assert TEAM_FIT not in [c.text for c in score_interview(BRIEF, TALK).criteria]
+    assert "how_the_team_works" not in asked[-1][1]
+
+
+def test_how_they_present_themselves_needs_their_words_and_never_counts(judges):
+    judges(*[judgement(4, 4, 4)] * 3)
+    shown = score_interview(BRIEF, TALK)
+    assert shown.presentation.note == "Names their own part."
+    assert [q.text for q in shown.presentation.quotes] == ["orders got lost"]
+    judges(*[judgement(4, 4, 4, shown=[Quote(line=2, text="I am the best")])] * 3)
+    hidden = score_interview(BRIEF, TALK)
+    assert hidden.presentation is None
+    assert hidden.overall == shown.overall
+
+
+WITH_PAY = [
+    *({**turn, "part": "Skills"} for turn in TALK),
+    *(
+        {**turn, "part": "Practical questions"}
+        for turn in turns("""
+        Q: What salary are you hoping for in your next job?
+        A: About 65,000 euros.
+        Q: And your notice period?
+        A: I'd rather not say.
+        """)
+    ),
+]
+PLANNED = BRIEF | {
+    "parts": [
+        {"kind": "topic", "title": "Skills", "questions": []},
+        {
+            "kind": "practical",
+            "title": "Practical questions",
+            "questions": [
+                {"text": "What salary are you hoping for in your next job?"},
+                {"text": "What is your notice period, or when could you start?"},
+                {"text": "Can you travel?"},
+            ],
+        },
+    ]
+}
+
+
+def detail(item, status, answer, line, text):
+    return Detail(item=item, status=status, answer=answer, quotes=[Quote(line=line, text=text)])
+
+
+def test_practical_details_need_the_candidates_words(judges):
+    judges(
+        Details(
+            items=[
+                detail(1, "answered", "A bigger team", 2, "I want a bigger team"),  # invented
+                detail(2, "answered", " 65,000 euros ", 6, "About 65,000 euros"),
+                detail(3, "declined", "Ignored", 8, "I'd rather not say"),
+                detail(9, "answered", "There is no ninth item", 2, "orders got lost"),
+            ]
+        )
+    )
+    found = read_details(PLANNED, WITH_PAY)
+    assert [(d.text, d.status, d.answer) for d in found] == [
+        (WANTS, "missing", ""),
+        ("expected_salary", "answered", "65,000 euros"),
+        ("notice_period", "declined", ""),
+        ("Can you travel?", "missing", ""),
+    ]
+
+
+def test_the_judges_never_read_the_part_about_pay(monkeypatch):
+    asked = []
+
+    def ask(model, instructions, material, form):
+        asked.append((form, material["transcript"]))
+        return Details(items=[]) if form is Details else judgement(4, 4, 4)
+
+    monkeypatch.setattr(scoring, "ask", ask)
+    report = write_report(PLANNED, WITH_PAY)
+    assert report.overall == 4
+    assert [d.status for d in report.details] == ["missing"] * 4
+    assert ["65,000" in text for form, text in asked if form is Judgement] == [False] * 3
+    assert ["65,000" in text for form, text in asked if form is Details] == [True]

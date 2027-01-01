@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from brief import Brief
+from brief import Assignment, Brief, Part
 
 JOB_DESCRIPTION = """\
 Harbor Logistics runs software that plans deliveries for 300 small shops.
@@ -30,6 +30,40 @@ Skills: Python, Django, FastAPI, PostgreSQL, Redis, Docker, AWS, Kubernetes (exp
 LOCAL_CV = Path(__file__).parent.parent / "cv.local.txt"
 
 
+PARTS = (
+    Part(
+        "opening",
+        "Opening",
+        60,
+        ("Tell me about a time you disagreed with a teammate about a technical decision.",),
+        fits=1,
+    ),
+    Part(
+        "topic",
+        "Reliable services",
+        120,
+        ("Tell me about something you built that failed in production. What did you do?",),
+        fits=1,
+    ),
+    Part(
+        "practical",
+        "Practical questions",
+        60,
+        (
+            "What matters most to you in your next job?",
+            "What salary are you hoping for in your next job?",
+            "What is your notice period, or when could you start?",
+        ),
+        fits=2,
+    ),
+    Part("closing", "Candidate's questions", 60),
+)
+
+
+def sample_assignment() -> Assignment:
+    return Assignment(sample_brief(), PARTS)
+
+
 def sample_brief() -> Brief:
     return Brief(
         company="Harbor Logistics",
@@ -41,10 +75,10 @@ def sample_brief() -> Brief:
             "Takes ownership and works well with others, including when they disagree",
             "Knows PostgreSQL well enough to make slow queries fast",
         ),
-        questions=(
-            "Tell me about something you built that failed in production. What did you do?",
-            "Tell me about a time you disagreed with a teammate about a technical decision.",
-        ),
         level="mid",
+        team_values="When we disagree, we try the smallest version and measure. We say early when "
+        "we are stuck, and we write decisions down.",
+        tell_candidates="We pay 65,000 to 80,000 euros a year, with 28 days of holiday. The next "
+        "step is a call with two people from the team.",
         cv=LOCAL_CV.read_text(encoding="utf-8") if LOCAL_CV.exists() else CV,
     )

@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react'
 
-/** Counts down from `total` seconds, starting when `total` is first known. */
+/** Counts down from `total` seconds, and starts again whenever the interviewer corrects it. */
 export function useCountdown(total: number | null): number | null {
-  const [elapsed, setElapsed] = useState(0)
+  const [passed, setPassed] = useState({ total, seconds: 0 })
 
   useEffect(() => {
     if (total === null) return
     const start = Date.now()
     // Measured from the start time, because browsers slow timers in background tabs.
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250)
+    const timer = setInterval(
+      () => setPassed({ total, seconds: Math.floor((Date.now() - start) / 1000) }),
+      250,
+    )
     return () => clearInterval(timer)
   }, [total])
 
-  return total === null ? null : Math.max(total - elapsed, 0)
+  if (total === null) return null
+  return passed.total === total ? Math.max(total - passed.seconds, 0) : total
 }

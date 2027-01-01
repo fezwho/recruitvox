@@ -16,8 +16,15 @@ export default function InterviewStatus({ candidate }: { candidate: Candidate })
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const days = Number(new FormData(event.currentTarget).get('days'))
-    fetcher.submit({ intent: 'link', days }, { method: 'post', encType: 'application/json' })
+    const form = new FormData(event.currentTarget)
+    fetcher.submit(
+      {
+        intent: 'link',
+        days: Number(form.get('days')),
+        extra_time: Number(form.get('extra_time')),
+      },
+      { method: 'post', encType: 'application/json' },
+    )
   }
 
   return (
@@ -50,6 +57,17 @@ export default function InterviewStatus({ candidate }: { candidate: Candidate })
               <option value="7">7 days</option>
               <option value="14">14 days</option>
               <option value="30">30 days</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="extra_time">Extra time, if {name} needs it</label>
+            <select id="extra_time" name="extra_time" defaultValue="0">
+              <option value="0">None</option>
+              {[25, 50].map((percent) => (
+                <option key={percent} value={percent}>
+                  {percent}% more, {Math.ceil(job.interview_minutes * (1 + percent / 100))} minutes
+                </option>
+              ))}
             </select>
           </div>
           <button
@@ -90,10 +108,7 @@ function Missing({ candidate: { name, approved, job } }: { candidate: Candidate 
     <p>
       Before {name} can be interviewed, approve {approved ? null : 'the questions below'}
       {approved || job.approved ? null : ' and '}
-      {job.approved ? null : (
-        <Link to={`/jobs/${job.id}/questions`}>the questions for every candidate</Link>
-      )}
-      .
+      {job.approved ? null : <Link to={`/jobs/${job.id}/questions`}>the interview plan</Link>}.
     </p>
   )
 }

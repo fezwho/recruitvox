@@ -41,6 +41,9 @@ export default function Room({ onLeave, faceVisible }: Props) {
       <main>
         <h1 className="visually-hidden">Interview</h1>
         <section className="tile stage" aria-label="AI interviewer">
+          <p role="status" className="part">
+            {agent.attributes.part}
+          </p>
           <Voice track={agent.microphoneTrack} state={agent.state} />
           <p role="status">{STATE_LABELS[agent.state] ?? 'Connecting to the interviewer…'}</p>
         </section>

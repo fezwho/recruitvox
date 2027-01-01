@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. The whole path works on your own computer: a company posts a job, uploads a CV, approves the questions that AI drafts, and RecruitVox emails the candidate a link. The candidate is interviewed on camera. The company then reads a scored report next to the recording, the transcript and a list of moments to check. Putting it online comes next.
+**Status:** in development. The whole path works on your own computer: a company posts a job, approves the interview plan that AI drafts, uploads a CV, and RecruitVox emails the candidate a link. The candidate is interviewed on camera. The company then reads a scored report next to the recording, the transcript and a list of moments to check. Putting it online comes next.
 
 ![RecruitVox home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -31,7 +31,7 @@ Add one more line to `.env.local`, with a long random password. The interviewer 
 INTERVIEWER_KEY=<output of: python -c "import secrets; print(secrets.token_urlsafe(32))">
 ```
 
-Then start everything with `npm run dev` and open http://localhost:5173. Interviews are cut to 4 minutes to save LiveKit credits. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to change that.
+Then start everything with `npm run dev` and open http://localhost:5173. Interviews run for as long as the company chose, and every minute uses LiveKit credits. By my estimate, the free $2.50 a month pays for six to eight interviews of 20 minutes. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to cut them while you try things out.
 
 Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one. Restart `npm run dev` after every change to `.env.local`, because RecruitVox only reads it when it starts.
 
@@ -40,17 +40,32 @@ Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.o
 ```sh
 npm test                    # lint, build and tests for all three apps
 npm run test:interviewer    # how the interviewer handles difficult moments
-npm run test:models         # which questions the AI drafts, and how it scores interviews
+npm run test:models         # what the AI drafts, and how it scores interviews
 ```
 
-The last two ask the real models, so they need your LiveKit keys and use a little of your free credit. The interviewer tests cover things like vague answers, "I don't know", asking for the score, insults, and attempts to change the rules.
+The last two ask the real models, so they need your LiveKit keys and use your free credit: a run of `test:models` takes about a fifth of the month's. The interviewer tests cover things like vague answers, "I don't know", refusing to name a salary, long answers that must not be cut off, insults, and attempts to change the rules.
+
+## The interview plan
+
+A company picks a length from 5 to 60 minutes. The AI then drafts a plan, and the company changes what it likes and approves it. A 20-minute interview looks like this:
+
+| Part | Minutes | What happens |
+|------|---------|--------------|
+| Opening | 5 | General questions about their work and how they work with others |
+| Topics that fit the role, such as frontend and backend | 5 each | The approved questions with follow-ups, including those about the CV |
+| Practical questions | 3 | What the company ticked, such as expected salary, notice period and location, and up to three of its own |
+| The candidate's questions | 2 | Answered only from what the company wrote for candidates |
+
+- Current salary is a question the company can switch on. It is off at first, because the EU and some US states don't allow it.
+- A candidate who needs more time, for example because of a disability, can get 25% or 50% extra. The interviewer then also waits longer before it speaks or interrupts.
+- The candidate sees the parts before joining, and the current one during the call.
 
 ## CVs and questions
 
 - The API reads the text from a PDF or Word file. It checks what the file really is, how large it unpacks, and gives a reason when it can't be read, such as a scan or a password.
 - A language model drafts questions with notes on what a good answer shows. The answer must fit a fixed JSON structure, and the model is told never to ask about private topics such as age, health or family.
 - The first draft fits the length of the interview. After that, AI can write one question at a time next to the others.
-- The interviewer takes turns between the job's questions and the candidate's own, so a short interview reaches both. The candidate's page shows this order and how many questions fit into the time.
+- Questions about the CV go into the topic they belong to. The candidate's page shows the whole interview in order, and how many questions fit into the time.
 - The CV and job are passed to the model as information, not instructions. The live tests use a CV that contains private details and an attempt to change the rules.
 - A candidate is ready only when a person has approved both the job's questions and the candidate's own. Changing a question or the job removes the approval.
 - Files are kept in `storage/`, which Git ignores, under names the server chooses. Only the company that uploaded a CV can download it.
@@ -63,9 +78,14 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 - Joining needs a working camera and microphone, and the candidate's agreement to be recorded.
 - The candidate's browser can read the pass it gets for the call, so the pass only holds an ID. The interviewer fetches the job, CV and questions from the API with its own key.
 - The candidate's browser records their camera and both voices, and sends a piece every 5 seconds. A crash loses only the last seconds. LiveKit keeps no copy.
-- Someone who loses the connection has a minute to come back to the same conversation. Leaving on purpose ends it at once.
+- Someone who loses the connection has three minutes to come back to the same conversation, and the clock stops while they are away. Leaving on purpose ends it at once.
+- If an AI service fails, the interviewer says so and tries once more. At the next failure it ends the call, and both sides are told that it was not the candidate's fault.
 - The company can click any line of the transcript to watch that moment, and can delete the interview.
 - The recording is an MP4 if the candidate's browser can make one, and otherwise a WebM. Some browsers, such as the one inside VS Code, can't open WebM. The page then offers the file as a download.
+
+**The code keeps the time, and the model does the talking.** A model is poor at watching a clock. So the code decides which question is due and for how long, and puts one direction at the end of every request to the model. The model can ask to move on when an answer is complete, and the code checks that before it agrees. Time that one part doesn't need goes to the others.
+
+**Interrupting.** An answer may take one to two minutes, depending on the time for the question. After that the interviewer cuts in politely, picks up one point and goes on. If someone leaves the question, a small, fast decision model notices it after about 35 seconds. In 19 example answers, it never interrupted one of the 11 long but relevant ones and caught 7 of the 8 that had drifted. I chose its limit on the same examples, so that is not a measured error rate. Speech without any pause reaches the interviewer in pieces of up to 20 seconds, so it can cut in that much later.
 
 Because the recording is made on the candidate's own computer, a skilled person could tamper with it. The transcript is made on the server.
 
@@ -81,6 +101,8 @@ A minute or less after the interview, the company gets a score from 1 to 5 for e
 - The code calculates the overall score. A "must have" counts three times, "important" twice, and the rest once.
 - The model never sees the CV or the moments to check, and the candidate's name is taken out of the interviewer's words. It is told that accent, grammar and words misheard by the machine must not lower a score.
 - The report is written once. Nobody can ask again until they like the result.
+
+**What is shown but never scored.** The practical details, such as the expected salary, come with the candidate's own words. So does a short note on how clearly and confidently they present their work. It rests on what they said, never on their face or voice. How well someone fits the team counts as one point, and only if the company described how its team works.
 
 **How well it works.** I wrote eight interviews for two jobs, so I knew what the scores should look like. The developer interviews helped to choose the model and its instructions. The support lead interviews were kept for a final check.
 

@@ -10,6 +10,7 @@ import { changeQuestions } from './changeQuestions'
 import { createLink } from './createLink'
 import DeleteButton from './DeleteButton'
 import InterviewStatus from './InterviewStatus'
+import { minutes } from './parts'
 import QuestionSet from './QuestionSet'
 import { attempt, load } from './session'
 
@@ -21,7 +22,9 @@ export async function action({ params, request }: ActionFunctionArgs) {
   const path = `/candidates/${params.candidateId}`
   if (request.headers.get('content-type')?.includes('json')) {
     const change = await request.json()
-    return change.intent === 'link' ? createLink(path, change.days) : changeQuestions(path, change)
+    return change.intent === 'link'
+      ? createLink(path, change.days, change.extra_time)
+      : changeQuestions(`${path}/questions`, change)
   }
   return attempt(async () => {
     await api(path, 'DELETE')
@@ -49,14 +52,14 @@ export function Component() {
       <section>
         <h2>Questions only for {candidate.name}</h2>
         <QuestionSet
-          path={`/candidates/${candidate.id}`}
+          path={`/candidates/${candidate.id}/questions`}
+          parts={job.parts}
           questions={candidate.questions}
           approved={candidate.approved}
-          draftFrom="the CV"
         />
       </section>
       {['live', 'finished'].includes(candidate.interview?.state ?? '') ? null : (
-        <AskOrder candidate={candidate} />
+        <WholeInterview candidate={candidate} />
       )}
       <details>
         <summary>What RecruitVox read in the CV</summary>
@@ -71,27 +74,37 @@ export function Component() {
 }
 
 /** Both sets of questions together, so nobody wonders later why one was never asked. */
-function AskOrder({ candidate: { job, plan } }: { candidate: Candidate }) {
-  const { minutes, questions, fits } = plan
-  if (!questions.length) return null
+function WholeInterview({ candidate: { job, plan } }: { candidate: Candidate }) {
+  const planned = Math.ceil(plan.parts.reduce((sum, { seconds }) => sum + seconds, 0) / 60)
+  const tooMany = plan.parts.some(({ questions, fits }) => fits < questions.length)
   return (
     <section>
-      <h2>Order of all questions</h2>
+      <h2>The whole interview</h2>
       <p>
-        {minutes < job.interview_minutes
-          ? `This job asks for ${job.interview_minutes} minutes, but interviews are limited to ${minutes} for now. `
-          : `The interview lasts ${minutes} minutes. `}
-        {fits < questions.length
-          ? `That is enough for about ${fits === 1 ? '1 question' : `${fits} questions`}. The grey ones may not be asked.`
-          : 'That is enough for all of these.'}
+        {planned < job.interview_minutes
+          ? `This job asks for ${job.interview_minutes} minutes, but interviews are limited to ${planned} for now. `
+          : `The interview lasts ${planned} minutes. `}
+        {tooMany ? 'There may be no time for the grey questions.' : null}
       </p>
-      <ol className="order">
-        {questions.map(({ text }, index) => (
-          <li key={index} className={index < fits ? undefined : 'muted'}>
-            {text}
-          </li>
-        ))}
-      </ol>
+      {plan.parts.map(({ kind, title, seconds, questions, fits }) => (
+        <div key={title} className="part">
+          <div className="heading">
+            <h3>{title}</h3>
+            <span>{minutes(Math.max(1, Math.round(seconds / 60)))}</span>
+          </div>
+          {questions.length ? (
+            <ol className="order">
+              {questions.map(({ text }, index) => (
+                <li key={index} className={index < fits ? undefined : 'muted'}>
+                  {text}
+                </li>
+              ))}
+            </ol>
+          ) : kind === 'closing' ? null : (
+            <p className="muted">No questions yet</p>
+          )}
+        </div>
+      ))}
     </section>
   )
 }

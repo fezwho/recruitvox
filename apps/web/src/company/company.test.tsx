@@ -11,6 +11,13 @@ const ME = {
   role: 'owner',
   company: { name: 'Harbor' },
 }
+const PARTS = [
+  { id: 'opening', kind: 'opening', title: 'Opening', minutes: 5 },
+  { id: 'topic-1', kind: 'topic', title: 'Databases', minutes: 5 },
+  { id: 'topic-2', kind: 'topic', title: 'Reliability', minutes: 5 },
+  { id: 'practical', kind: 'practical', title: 'Practical questions', minutes: 3 },
+  { id: 'closing', kind: 'closing', title: "Candidate's questions", minutes: 2 },
+]
 const JOB = {
   id: 'job-1',
   title: 'Backend Developer',
@@ -18,6 +25,11 @@ const JOB = {
   interview_minutes: 20,
   description: 'Own the order service.',
   looking_for: [{ text: 'Reliable services', importance: 'must' }],
+  practical: ['expected_salary', 'notice_period'],
+  practical_own: ['Can you work on Saturdays?'],
+  team_values: 'We say when we are stuck.',
+  tell_candidates: 'We pay 50 to 60 thousand.',
+  parts: PARTS,
   questions: [] as object[],
   approved: false,
 }
@@ -28,19 +40,28 @@ const CANDIDATE = {
   approved: false,
   ready: false,
   interview: null as object | null,
-  job: { id: 'job-1', title: 'Backend Developer', interview_minutes: 20, approved: true },
+  job: {
+    id: 'job-1',
+    title: 'Backend Developer',
+    interview_minutes: 20,
+    approved: true,
+    parts: PARTS,
+  },
   cv_text: 'Moved one application to six services.',
   questions: [
-    { text: 'Why six services?', good_answer: 'Trade-offs.' },
-    { text: 'What broke?', good_answer: 'One incident.' },
+    { part: 'topic-1', text: 'Why six services?', good_answer: 'Trade-offs.' },
+    { part: 'topic-2', text: 'What broke?', good_answer: 'One incident.' },
   ],
   plan: {
-    minutes: 4,
-    questions: [
-      { text: 'Asked of everyone', good_answer: '' },
-      { text: 'Asked of Alex', good_answer: '' },
+    parts: [
+      {
+        kind: 'topic',
+        title: 'Databases',
+        seconds: 240,
+        questions: [{ text: 'Asked of everyone' }, { text: 'Asked of Alex' }],
+        fits: 1,
+      },
     ],
-    fits: 1,
   },
 }
 
@@ -129,23 +150,33 @@ test('posting a job sends every field, in order', async () => {
   open('/jobs/new')
   await screen.findByLabelText('Job title')
   type('Job title', 'Backend Developer')
-  type('Interview length in minutes', '25')
+  type('Interview length', '30')
   type('Job description', 'Own the order service.')
   type('Quality or skill 1', 'Reliable services')
   fireEvent.click(screen.getByText('Add another'))
   type('Quality or skill 2', 'PostgreSQL')
   type('Importance 2', 'nice')
+  fireEvent.click(screen.getByLabelText('Location'))
+  fireEvent.click(screen.getByText('Add your own practical question'))
+  type('Your own practical question 1', 'Can you drive?')
+  type(/How your team works/, 'We pair.')
+  type(/What you tell candidates/, 'Four weeks of holiday.')
   fireEvent.click(screen.getByRole('button', { name: 'Post job' }))
   expect(await screen.findByRole('heading', { name: 'Backend Developer' })).toBeTruthy()
   expect(bodyOf('POST /jobs')).toEqual({
     title: 'Backend Developer',
     level: 'mid',
-    interview_minutes: 25,
+    interview_minutes: 30,
     description: 'Own the order service.',
     looking_for: [
       { text: 'Reliable services', importance: 'must' },
       { text: 'PostgreSQL', importance: 'nice' },
     ],
+    // Nobody asks for the current salary unless the company chooses to.
+    practical: ['next_job', 'expected_salary', 'notice_period'],
+    practical_own: ['Can you drive?'],
+    team_values: 'We pair.',
+    tell_candidates: 'Four weeks of holiday.',
   })
 })
 
@@ -214,7 +245,7 @@ test('a job shows how far each candidate is', async () => {
   expect(await rowOf('Di')).toContain('4.2 of 5')
   expect(await rowOf('Ed')).toContain('No score')
   expect(await rowOf('Flo')).toContain('Writing the report')
-  expect(await rowOf('Questions for every candidate')).toContain('None yet')
+  expect(await rowOf('Interview plan')).toContain('No questions yet')
 })
 
 test('adding a candidate sends a form and opens the candidate', async () => {
@@ -253,6 +284,8 @@ test('approving sends exactly what is on the screen, in that order', async () =>
   open('/jobs/job-1/candidates/alex')
   await screen.findByLabelText('Question 1')
   type('Question 2', 'What broke first?')
+  // First into the topic above, and then past the question there.
+  fireEvent.click(screen.getByLabelText('Move up question 2'))
   fireEvent.click(screen.getByLabelText('Move up question 2'))
   answers['GET /candidates/alex'] = [200, { ...CANDIDATE, approved: true, ready: true }]
   fireEvent.click(screen.getByRole('button', { name: 'Approve questions' }))
@@ -262,8 +295,8 @@ test('approving sends exactly what is on the screen, in that order', async () =>
   expect(bodyOf('PUT /candidates/alex/questions')).toEqual({
     approved: true,
     questions: [
-      { text: 'What broke first?', good_answer: 'One incident.' },
-      { text: 'Why six services?', good_answer: 'Trade-offs.' },
+      { part: 'topic-1', text: 'What broke first?', good_answer: 'One incident.' },
+      { part: 'topic-1', text: 'Why six services?', good_answer: 'Trade-offs.' },
     ],
   })
 })
@@ -274,7 +307,7 @@ test('AI can write one more question next to the ones on the screen', async () =
   await screen.findByLabelText('Question 1')
   type('Question 1', 'Why not five?')
   expect(screen.queryByText('Draft with AI')).toBeNull()
-  fireEvent.click(screen.getByText('Add a question'))
+  fireEvent.click(screen.getByLabelText('Add a question to Reliability'))
   fireEvent.click(screen.getByText('Draft with AI'))
   expect((await screen.findByRole('alert')).textContent).toBe('Please try again.')
 
@@ -283,6 +316,8 @@ test('AI can write one more question next to the ones on the screen', async () =
   fireEvent.click(screen.getByText('Draft with AI'))
   expect(await screen.findByDisplayValue('Who used it?')).toBe(screen.getByLabelText('Question 3'))
   expect(bodyOf('POST /candidates/alex/questions/draft-one')).toEqual({
+    kind: 'topic',
+    title: 'Reliability',
     written: ['Why not five?', 'What broke?'],
   })
   expect(screen.queryByRole('alert')).toBeNull()
@@ -299,9 +334,63 @@ test('AI can write one more question next to the ones on the screen', async () =
 
 test('a candidate page shows every question, and which ones may not fit', async () => {
   open('/jobs/job-1/candidates/alex')
-  expect(await screen.findByText(/limited to 4 for now. That is enough for about 1/)).toBeTruthy()
+  expect(await screen.findByText(/limited to 4 for now. There may be no time/)).toBeTruthy()
   expect(screen.getByText('Asked of everyone').className).toBe('')
   expect(screen.getByText('Asked of Alex').className).toBe('muted')
+})
+
+const drafted = (part: string, text: string) => ({ part, text, good_answer: '' })
+const PLANNED = {
+  ...JOB,
+  questions: [drafted('opening', 'What are you proud of?'), drafted('topic-2', 'What broke?')],
+}
+
+test('a plan is approved with its topics, minutes and questions', async () => {
+  answers['GET /jobs/job-1'] = [200, PLANNED]
+  answers['PUT /jobs/job-1/plan'] = [200, PLANNED]
+  open('/jobs/job-1/questions')
+  expect(await screen.findByText('The interview lasts 20 minutes in total.')).toBeTruthy()
+  expect(screen.getByText(/Expected salary, Notice period or start date, Can you/)).toBeTruthy()
+  type('Topic 1', 'Queues')
+  type('Minutes for Queues', '9')
+  expect(screen.getByText('The interview lasts 24 minutes in total.')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Move topic up, Reliability'))
+  fireEvent.click(screen.getByText('Add a topic'))
+  type('Topic 3', 'Security')
+  fireEvent.click(screen.getByLabelText('Add a question to Security'))
+  type('Question 3', 'Who may read what?')
+  fireEvent.click(screen.getByRole('button', { name: 'Approve the plan' }))
+  await waitFor(() => expect(bodyOf('PUT /jobs/job-1/plan')).toBeTruthy())
+  const sentPlan = bodyOf('PUT /jobs/job-1/plan') as typeof PLANNED
+  expect(sentPlan.approved).toBe(true)
+  expect(sentPlan.parts.map(({ title, minutes }) => [title, minutes])).toEqual([
+    ['Opening', 5],
+    ['Reliability', 5],
+    ['Queues', 9],
+    ['Security', 5],
+    ['Practical questions', 3],
+    ["Candidate's questions", 2],
+  ])
+  expect(sentPlan.questions).toEqual([
+    ...PLANNED.questions,
+    drafted(sentPlan.parts[3].id, 'Who may read what?'),
+  ])
+})
+
+test('removing a topic takes its questions along', async () => {
+  answers['GET /jobs/job-1'] = [200, PLANNED]
+  answers['PUT /jobs/job-1/plan'] = [
+    422,
+    { detail: [{ loc: ['body'], msg: 'Value error, Two parts have the same name' }] },
+  ]
+  open('/jobs/job-1/questions')
+  fireEvent.click(await screen.findByLabelText('Remove topic and its questions, Reliability'))
+  expect(screen.queryByLabelText(/^Remove topic/)).toBeNull() // one always stays
+  fireEvent.click(screen.getByRole('button', { name: 'Save without approving' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Two parts have the same name.')
+  const { parts, questions } = bodyOf('PUT /jobs/job-1/plan') as typeof PLANNED
+  expect(parts.map(({ id }) => id)).toEqual(['opening', 'topic-1', 'practical', 'closing'])
+  expect(questions).toEqual([PLANNED.questions[0]])
 })
 
 test('a failed save keeps the edits', async () => {
@@ -337,6 +426,8 @@ test('a ready candidate is emailed a link that is shown once', async () => {
   ]
   open('/jobs/job-1/candidates/alex')
   fireEvent.change(await screen.findByLabelText('Link works for'), { target: { value: '14' } })
+  type(/Extra time/, '25')
+  expect(screen.getByText('25% more, 25 minutes')).toBeTruthy()
   answers['GET /candidates/alex'] = [200, { ...ready, interview: INVITED }]
   fireEvent.click(screen.getByRole('button', { name: 'Email interview link' }))
   const link = (await screen.findByLabelText(
@@ -344,7 +435,7 @@ test('a ready candidate is emailed a link that is shown once', async () => {
   )) as HTMLInputElement
   expect(new URL(link.value).pathname).toBe('/interview')
   expect(new URL(link.value).hash).toBe('#secret')
-  expect(bodyOf('POST /candidates/alex/interview')).toEqual({ days: 14 })
+  expect(bodyOf('POST /candidates/alex/interview')).toEqual({ days: 14, extra_time: 25 })
   expect(await screen.findByText(/Waiting for Alex Morgan/)).toBeTruthy()
 })
 
@@ -378,6 +469,8 @@ test('a line of the transcript plays the recording from that moment', async () =
         { id: 'two', started_at: '2027-01-05T10:02:00Z' },
       ],
       watched: true,
+      progress: [],
+      broke_off: false,
       moments: [{ kind: 'looked_away', at: '2027-01-05T10:00:42Z', seconds: 8 }],
     },
   ]
@@ -429,10 +522,30 @@ const FINISHED = {
   ],
   recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
   watched: true,
+  progress: [],
+  broke_off: false,
   moments: [],
   report: null as object | null,
   report_state: 'missing',
   score: null as number | null,
+}
+const PLANNED_REPORT = {
+  ...REPORT,
+  questions: [
+    { part: 'Databases', text: 'Why six services?', asked: true, answer: 'To deploy them apart.' },
+    { part: 'Reliability', text: 'What broke?', asked: false, answer: '' },
+  ],
+  presentation: { note: 'Answers directly.', quotes: [] },
+  details: [
+    {
+      text: 'expected_salary',
+      status: 'answered',
+      answer: '55,000 a year',
+      quotes: [{ text: 'fifty five', at: '2027-01-05T10:00:32Z' }],
+    },
+    { text: 'current_salary', status: 'declined', answer: '', quotes: [] },
+    { text: 'Can you drive?', status: 'missing', answer: '', quotes: [] },
+  ],
 }
 const READY = { ...FINISHED, report: REPORT, report_state: 'ready', score: 3.8 }
 const showResult = (interview: object) => {
@@ -457,6 +570,38 @@ test('every score shows the words behind it, and plays them', async () => {
   const notAsked = screen.getByRole('heading', { name: 'What broke?' }).closest('li')!
   expect(notAsked.textContent).toContain('Not asked')
   expect(screen.queryByRole('button', { name: 'Write the report' })).toBeNull()
+})
+
+test('a report shows what was agreed, what is not scored, and what was not reached', async () => {
+  const at = '2027-01-05T10:12:02Z'
+  showResult({
+    ...READY,
+    minutes: 20,
+    progress: [
+      { title: 'Databases', reached: true },
+      { title: 'Reliability', reached: false },
+    ],
+    transcript: [
+      { ...FINISHED.transcript[0], part: 'Opening' },
+      { speaker: 'candidate', text: 'I split it up.', at, part: 'Databases' },
+    ],
+    report: PLANNED_REPORT,
+  })
+  expect(await screen.findByText(/ended after 12 of 20 minutes. Not reached: Rel/)).toBeTruthy()
+  const rowOf = (name: string) => screen.getByRole('heading', { name }).closest('li')!.textContent
+  expect(rowOf('Expected salary')).toContain('55,000 a year')
+  expect(rowOf('Expected salary')).toContain('fifty five')
+  expect(rowOf('Current salary')).toContain("Didn't want to say")
+  expect(rowOf('Can you drive?')).toContain('No answer')
+  expect(screen.getByText('Answers directly.')).toBeTruthy()
+  // Once for the approved questions, and once in the transcript.
+  expect(screen.getAllByRole('heading', { name: 'Databases' })).toHaveLength(2)
+})
+
+test('a call that broke off says whose fault it was', async () => {
+  showResult({ ...READY, minutes: 20, broke_off: true })
+  const note = await screen.findByText(/technical problem on our side/)
+  expect(note.textContent).toContain("It was not Alex Morgan's fault")
 })
 
 test('without evidence, the report says so instead of showing a number', async () => {
@@ -512,6 +657,7 @@ test('a recording that this browser cannot play is offered as a download', async
       transcript: [{ speaker: 'interviewer', text: 'Hello Alex.', at: '2027-01-05T10:00:02Z' }],
       recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
       watched: true,
+      progress: [],
       moments: [],
     },
   ]
@@ -536,6 +682,7 @@ test.each([
       transcript: [],
       recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
       watched,
+      progress: [],
       moments: [],
     },
   ]

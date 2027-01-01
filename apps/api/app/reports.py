@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.model import ModelFailed
 from app.models import REPORT_TIMEOUT, Interview
-from app.scoring import score_interview
+from app.scoring import write_report
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def write(interview_id: UUID) -> None:
     turns = sorted(transcript, key=lambda turn: datetime.fromisoformat(turn["at"]))
     try:
         # Without a database connection, because this takes a while.
-        report = score_interview(brief, turns)
+        report = write_report(brief, turns)
     except Exception as error:
         if not isinstance(error, ModelFailed):
             log.exception("Could not write the report of interview %s", interview_id)

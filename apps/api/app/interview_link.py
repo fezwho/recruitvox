@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from app import rooms, storage
 from app.config import settings
 from app.models import Interview, InterviewState, Moment, MomentKind, Recording
-from app.plan import interview_seconds
+from app.plan import PartKind
 from app.schemas import Input, Output
 from app.security import Bearer, Db, hash_token
 
@@ -28,10 +28,15 @@ MAX_STARTS = 10
 ARRIVAL_TIME = timedelta(seconds=20)
 # LiveKit closes a room when only the interviewer is left. This gives a candidate who lost the
 # connection time to come back. A little longer than ABSENCE_SECONDS in apps/agent/src/absence.py.
-SECONDS_TO_COME_BACK = 90
+SECONDS_TO_COME_BACK = 210
 MAX_PIECE_BYTES = 10 * 1024 * 1024
 MAX_RECORDING_BYTES = 1024 * 1024 * 1024
 MAX_MOMENTS = 200
+
+
+class VisiblePart(Output):
+    title: str
+    minutes: int
 
 
 class Invitation(Output):
@@ -39,7 +44,10 @@ class Invitation(Output):
     role: str
     candidate: str
     minutes: int
+    parts: list[VisiblePart]
+    about: str  # what the company wrote for candidates, such as the pay range
     state: InterviewState
+    broke_off: bool  # ended by a failure on our side
 
 
 class Start(Input):
@@ -95,8 +103,17 @@ def open_link(interview: LinkedInterview) -> Invitation:
         company=brief["company"],
         role=brief["role"],
         candidate=brief["candidate"],
-        minutes=round(interview_seconds(interview.minutes) / 60),
+        minutes=interview.minutes,
+        parts=[
+            VisiblePart(
+                title="Your questions" if part["kind"] == PartKind.closing else part["title"],
+                minutes=max(1, round(part["seconds"] / 60)),
+            )
+            for part in brief.get("parts", [])
+        ],
+        about=brief.get("tell_candidates", ""),
         state=interview.state,
+        broke_off=interview.broke_off,
     )
 
 

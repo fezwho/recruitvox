@@ -3,8 +3,11 @@ import asyncio
 from livekit import rtc
 from livekit.agents import AgentSession
 
-# How long a candidate who lost the connection has to come back.
-ABSENCE_SECONDS = 60
+from clock import Clock
+
+# How long a candidate who lost the connection has to come back. Our API keeps the room open a
+# little longer: SECONDS_TO_COME_BACK in apps/api/app/interview_link.py.
+ABSENCE_SECONDS = 180
 
 WELCOME_BACK = (
     "The candidate lost the connection and is back now. Welcome them back in one short sentence, "
@@ -12,13 +15,17 @@ WELCOME_BACK = (
 )
 
 
-def watch_absence(session: AgentSession, room: rtc.Room) -> None:
-    """Wait for a candidate whose connection dropped, and end the call if they don't return."""
+def watch_absence(session: AgentSession, room: rtc.Room, clock: Clock) -> None:
+    """Wait for a candidate whose connection dropped, and end the call if they don't return.
+
+    The time they are away doesn't count.
+    """
     task: asyncio.Task[None] | None = None
 
     def left(_: object = None) -> None:
         nonlocal task
         stop()
+        clock.pause()
         session.interrupt(force=True)
         task = asyncio.create_task(_give_up(session))
 
@@ -27,6 +34,7 @@ def watch_absence(session: AgentSession, room: rtc.Room) -> None:
         if task:
             stop()
             task = None
+            clock.resume()
             session.generate_reply(instructions=WELCOME_BACK)
 
     def stop() -> None:

@@ -13,6 +13,7 @@ from test_interviews import (  # noqa: F401
     job,
     link,
     livekit_settings,
+    save_own,
     start,
 )
 
@@ -47,7 +48,7 @@ def scored(monkeypatch):
         calls.append((brief, turns))
         return report()
 
-    monkeypatch.setattr(reports, "score_interview", score)
+    monkeypatch.setattr(reports, "write_report", score)
     return calls
 
 
@@ -85,14 +86,14 @@ def test_a_failed_report_can_be_started_again(owner, candidate, link, monkeypatc
     def fail(brief, turns):
         raise error
 
-    monkeypatch.setattr(reports, "score_interview", fail)
+    monkeypatch.setattr(reports, "write_report", fail)
     hand_in(start(link), ANSWER)
     result = interview(owner, candidate)
     assert (result["state"], result["report_state"]) == ("finished", "missing")
     assert (result["report"], result["score"]) == (None, None)
     assert result["transcript"]
 
-    monkeypatch.setattr(reports, "score_interview", lambda brief, turns: report())
+    monkeypatch.setattr(reports, "write_report", lambda brief, turns: report())
     assert owner.post(f"{candidate}/interview/report").status_code == 204
     assert interview(owner, candidate)["report_state"] == "ready"
 
@@ -130,7 +131,7 @@ def test_an_interview_deleted_meanwhile_stays_deleted(link, db, monkeypatch):  #
         db.commit()
         return report()
 
-    monkeypatch.setattr(reports, "score_interview", deleted_halfway)
+    monkeypatch.setattr(reports, "write_report", deleted_halfway)
     hand_in(start(link), ANSWER)
     assert db.scalar(select(Interview)) is None
 
@@ -150,8 +151,8 @@ def test_the_best_candidates_come_first(owner, job, candidate, link, monkeypatch
     for name, overall in (("Low", 2.1), ("High", 4.6), ("No evidence", None)):
         created = add_candidate(owner, job_id, name=name, email=f"{overall}@mail.com").json()
         url = f"/api/candidates/{created['id']}"
-        owner.put(f"{url}/questions", json={"questions": [PERSONAL], "approved": True})
-        monkeypatch.setattr(reports, "score_interview", lambda *_, score=overall: report(score))
+        save_own(owner, url, [PERSONAL])
+        monkeypatch.setattr(reports, "write_report", lambda *_, score=overall: report(score))
         hand_in(start(create_link(owner, url)), ANSWER)
     listed = owner.get(f"{job}/candidates").json()
     assert [c["name"] for c in listed][:2] == ["High", "Low"]
