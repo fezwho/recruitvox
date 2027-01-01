@@ -525,7 +525,7 @@ test('a recording that this browser cannot play is offered as a download', async
 
 test.each([
   [true, /^Nothing stood out/],
-  [false, "Scanner couldn't check this video, so please watch it yourself."],
+  [false, "RecruitVox couldn't check this video, so please watch it yourself."],
 ])('no moments means little if the video was not checked: %s', async (watched, text) => {
   answers['GET /candidates/alex/interview'] = [
     200,

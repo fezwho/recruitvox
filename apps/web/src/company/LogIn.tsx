@@ -23,7 +23,7 @@ export function Component() {
       button="Log in"
       footer={
         <p>
-          New to Scanner? <Link to="/signup">Create a company account</Link>
+          New to RecruitVox? <Link to="/signup">Create a company account</Link>
         </p>
       }
     >

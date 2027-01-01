@@ -2,8 +2,8 @@ import os
 
 # Databases of their own, so that tests never touch development data. Set before the app loads.
 # Tests run in several processes at once, and each gets one.
-TEST_DATABASE = f"scanner_test_{os.environ.get('PYTEST_XDIST_WORKER', 'alone')}"
-SERVER = "postgresql+psycopg://scanner:scanner@127.0.0.1:5432"
+TEST_DATABASE = f"recruitvox_test_{os.environ.get('PYTEST_XDIST_WORKER', 'alone')}"
+SERVER = "postgresql+psycopg://recruitvox:recruitvox@127.0.0.1:5432"
 os.environ["DATABASE_URL"] = f"{SERVER}/{TEST_DATABASE}"
 
 import pytest  # noqa: E402
@@ -24,7 +24,7 @@ PASSWORD = "correct horse battery"
 @pytest.fixture(scope="session")
 def migrated_database():
     """Built from scratch by the real migrations, so they are tested too."""
-    server = create_engine(f"{SERVER}/scanner", isolation_level="AUTOCOMMIT")
+    server = create_engine(f"{SERVER}/recruitvox", isolation_level="AUTOCOMMIT")
     with server.connect() as connection:
         connection.execute(text(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)"))
         connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
@@ -110,7 +110,7 @@ def mailbox(monkeypatch):
     monkeypatch.setattr(settings, "smtp_username", "")
     monkeypatch.setattr(settings, "smtp_password", "")
     monkeypatch.setattr(settings, "mail_from", "")
-    monkeypatch.setattr(settings, "website_url", "https://scanner.test")
+    monkeypatch.setattr(settings, "website_url", "https://recruitvox.test")
     return server
 
 

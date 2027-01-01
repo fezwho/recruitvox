@@ -7,7 +7,7 @@ from aiohttp import ClientResponseError, web
 from aiohttp.test_utils import TestServer
 from livekit.agents.llm import ChatContext, FunctionCall
 
-import scanner_api
+import recruitvox_api
 from brief import Brief
 
 BRIEF = {
@@ -23,7 +23,7 @@ BRIEF = {
 
 
 @pytest.fixture
-async def scanner(monkeypatch):
+async def recruitvox(monkeypatch):
     """A stand-in for our API. `fail` is how many requests fail before one works."""
     state = SimpleNamespace(fail=0, received=[], keys=[])
 
@@ -41,27 +41,27 @@ async def scanner(monkeypatch):
     app.router.add_route("*", "/{path:.*}", handle)
     server = TestServer(app)
     await server.start_server()
-    monkeypatch.setenv("SCANNER_API_URL", str(server.make_url("/")))
+    monkeypatch.setenv("RECRUITVOX_API_URL", str(server.make_url("/")))
     monkeypatch.setenv("INTERVIEWER_KEY", "secret")
-    monkeypatch.setattr(scanner_api, "RETRY_SECONDS", (0, 0))
+    monkeypatch.setattr(recruitvox_api, "RETRY_SECONDS", (0, 0))
     yield state
     await server.close()
 
 
-async def test_fetches_the_brief_with_a_key(scanner):
-    brief, seconds = await scanner_api.fetch_brief("abc")
+async def test_fetches_the_brief_with_a_key(recruitvox):
+    brief, seconds = await recruitvox_api.fetch_brief("abc")
     assert seconds == 90
     assert brief == Brief(
         **BRIEF
         | {"looking_for": ("Reliable services (must have)",), "questions": ("What failed?",)}
     )
-    assert scanner.keys == ["Bearer secret"]
+    assert recruitvox.keys == ["Bearer secret"]
 
 
-async def test_no_interview_without_a_brief(scanner):
-    scanner.fail = 1
+async def test_no_interview_without_a_brief(recruitvox):
+    recruitvox.fail = 1
     with pytest.raises(ClientResponseError):
-        await scanner_api.fetch_brief("abc")
+        await recruitvox_api.fetch_brief("abc")
 
 
 def conversation() -> ChatContext:
@@ -75,9 +75,9 @@ def conversation() -> ChatContext:
     return history
 
 
-async def test_hands_in_only_what_was_said_and_when(scanner):
-    await scanner_api.send_transcript("abc", conversation())
-    [(path, body)] = scanner.received
+async def test_hands_in_only_what_was_said_and_when(recruitvox):
+    await recruitvox_api.send_transcript("abc", conversation())
+    [(path, body)] = recruitvox.received
     assert path == "/api/interviewer/abc/transcript"
     assert body["turns"] == [
         {"speaker": "interviewer", "text": "Are you ready?", "at": "1970-01-01T00:00:00+00:00"},
@@ -85,15 +85,15 @@ async def test_hands_in_only_what_was_said_and_when(scanner):
     ]
 
 
-async def test_tries_again_when_our_api_is_down(scanner):
-    scanner.fail = 2
-    await scanner_api.send_transcript("abc", conversation())
-    assert len(scanner.received) == 1
+async def test_tries_again_when_our_api_is_down(recruitvox):
+    recruitvox.fail = 2
+    await recruitvox_api.send_transcript("abc", conversation())
+    assert len(recruitvox.received) == 1
 
 
-async def test_gives_up_without_crashing(scanner, caplog):
-    scanner.fail = 9
-    await scanner_api.send_transcript("abc", conversation())
-    assert scanner.received == []
+async def test_gives_up_without_crashing(recruitvox, caplog):
+    recruitvox.fail = 9
+    await recruitvox_api.send_transcript("abc", conversation())
+    assert recruitvox.received == []
     assert "transcript of interview abc is lost" in caplog.text
     assert "Are you ready" not in caplog.text  # private, so never in a log

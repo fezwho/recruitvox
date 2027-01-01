@@ -15,7 +15,7 @@ export function Component() {
   return (
     <>
       <header className="company-bar">
-        <Link to="/jobs" aria-label="Scanner" className="logo">
+        <Link to="/jobs" aria-label="RecruitVox" className="logo">
           <Logo />
         </Link>
         <nav aria-label="Main">

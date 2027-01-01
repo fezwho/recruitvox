@@ -34,7 +34,7 @@ export function Component() {
   const { job } = candidate
   return (
     <>
-      <title>{`${candidate.name} | Scanner`}</title>
+      <title>{`${candidate.name} | RecruitVox`}</title>
       <div className="heading">
         <div className="title">
           <Link to={`/jobs/${job.id}`}>{job.title}</Link>
@@ -59,7 +59,7 @@ export function Component() {
         <AskOrder candidate={candidate} />
       )}
       <details>
-        <summary>What Scanner read in the CV</summary>
+        <summary>What RecruitVox read in the CV</summary>
         <p className="description">{candidate.cv_text}</p>
       </details>
       <DeleteButton

@@ -819,7 +819,7 @@ wheels = [
 ]
 
 [[package]]
-name = "scanner-api"
+name = "recruitvox-api"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,19 +1,19 @@
 # Local development only. The password is not a secret: the port is open to this computer only.
-name: scanner
+name: recruitvox
 
 services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: scanner
-      POSTGRES_PASSWORD: scanner
-      POSTGRES_DB: scanner
+      POSTGRES_USER: recruitvox
+      POSTGRES_PASSWORD: recruitvox
+      POSTGRES_DB: recruitvox
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U scanner -d scanner"]
+      test: ["CMD-SHELL", "pg_isready -U recruitvox -d recruitvox"]
       interval: 2s
       timeout: 3s
       retries: 15

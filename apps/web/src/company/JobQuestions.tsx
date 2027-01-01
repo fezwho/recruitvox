@@ -16,7 +16,7 @@ export function Component() {
   const job = useLoaderData<Job>()
   return (
     <>
-      <title>{`Questions for ${job.title} | Scanner`}</title>
+      <title>{`Questions for ${job.title} | RecruitVox`}</title>
       <div className="title">
         <Link to={`/jobs/${job.id}`}>{job.title}</Link>
         <h1>Questions for every candidate</h1>

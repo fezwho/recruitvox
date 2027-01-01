@@ -1,7 +1,7 @@
 [project]
-name = "scanner-api"
+name = "recruitvox-api"
 version = "0.1.0"
-description = "HTTP API for Scanner"
+description = "HTTP API for RecruitVox"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic~=1.20",

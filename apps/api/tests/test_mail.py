@@ -16,7 +16,7 @@ def texts(message):
 def secret(message, page):
     """The secret in the link, which must be the same in both versions of the email."""
     found = {
-        re.search(rf"https://scanner\.test/{page}#([\w-]+)", text)[1] for text in texts(message)
+        re.search(rf"https://recruitvox\.test/{page}#([\w-]+)", text)[1] for text in texts(message)
     }
     [only] = found
     return only
@@ -28,7 +28,7 @@ def test_the_candidate_gets_the_link_by_email(owner, candidate, mailbox):  # noq
     [message] = mailbox.messages
     assert message["To"] == owner.get(candidate).json()["email"]
     assert message["Reply-To"] == "owner@harbor.com"
-    assert message["From"].addresses[0].display_name == "Harbor via Scanner"
+    assert message["From"].addresses[0].display_name == "Harbor via RecruitVox"
     link = {"Authorization": f"Bearer {secret(message, 'interview')}"}
     assert browser().get("/api/interview", headers=link).status_code == 200
     # They learn what to expect, but not what they will be asked.
@@ -86,12 +86,12 @@ def test_names_cannot_add_headers_or_html(owner, candidate, mailbox):  # noqa: F
 def test_the_password_is_only_sent_over_an_encrypted_connection(owner, mailbox, monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
     monkeypatch.setattr(settings, "smtp_port", 587)
-    monkeypatch.setattr(settings, "smtp_username", "scanner@example.com")
+    monkeypatch.setattr(settings, "smtp_username", "recruitvox@example.com")
     monkeypatch.setattr(settings, "smtp_password", "app-password")
     assert invite(owner).json()["emailed"] == "sent"
     assert mailbox.steps == [
         "smtp.example.com:587",
         "encrypted",
-        "scanner@example.com app-password",
+        "recruitvox@example.com app-password",
     ]
-    assert mailbox.messages[0]["From"].addresses[0].addr_spec == "scanner@example.com"
+    assert mailbox.messages[0]["From"].addresses[0].addr_spec == "recruitvox@example.com"

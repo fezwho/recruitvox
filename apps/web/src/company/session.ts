@@ -34,7 +34,7 @@ export async function attempt<T>(change: () => Promise<T>) {
   } catch (error) {
     if (error instanceof ApiError) return { error: error.message }
     // A browser throws TypeError when the server can't be reached.
-    if (error instanceof TypeError) return { error: "We can't reach Scanner. Please try again." }
+    if (error instanceof TypeError) return { error: "We can't reach RecruitVox. Please try again." }
     throw error
   }
 }

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file="../../.env.local", extra="ignore")
 
     # The default matches docker-compose.yml.
-    database_url: str = "postgresql+psycopg://scanner:scanner@127.0.0.1:5432/scanner"
+    database_url: str = "postgresql+psycopg://recruitvox:recruitvox@127.0.0.1:5432/recruitvox"
 
     livekit_url: str = ""
     livekit_api_key: str = ""
@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     agent_deployment: str = "local"
 
     # The address that links in emails open. Never taken from a request, because a visitor could
-    # fake that and make Scanner send people to another website.
+    # fake that and make RecruitVox send people to another website.
     website_url: str = "http://localhost:5173"
 
     # The mail server. The default is Mailpit from docker-compose.yml, which delivers nothing.

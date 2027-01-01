@@ -21,7 +21,7 @@ from app.security import same_origin
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Scanner API", dependencies=[Depends(same_origin)])
+app = FastAPI(title="RecruitVox API", dependencies=[Depends(same_origin)])
 for module in (
     accounts,
     team,

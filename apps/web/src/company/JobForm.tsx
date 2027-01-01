@@ -65,7 +65,7 @@ export function Component() {
 
   return (
     <>
-      <title>{`${title} | Scanner`}</title>
+      <title>{`${title} | RecruitVox`}</title>
       <h1>{title}</h1>
       <form className="form" onSubmit={save}>
         <Field label="Job title" name="title" defaultValue={job?.title} maxLength={120} />

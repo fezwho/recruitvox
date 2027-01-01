@@ -21,7 +21,7 @@ def ask[Answer: BaseModel](
         raise ModelFailed("LiveKit is not configured")
     token = (
         api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-        .with_identity("scanner-api")
+        .with_identity("recruitvox-api")
         .with_inference_grants(api.access_token.InferenceGrants(perform=True))
         .with_ttl(timedelta(minutes=10))
         .to_jwt()

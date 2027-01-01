@@ -26,14 +26,14 @@ from absence import watch_absence
 from brief import Brief
 from clock import end_call, run_clock
 from prompt import build_instructions
+from recruitvox_api import fetch_brief, send_transcript
 from sample_brief import sample_brief
-from scanner_api import fetch_brief, send_transcript
 from silence import SILENCE_SECONDS, watch_silence
 
 load_dotenv("../../.env.local")
 
 # Must match AGENT_NAME in apps/api/app/interview_link.py.
-AGENT_NAME = "scanner-interviewer"
+AGENT_NAME = "recruitvox-interviewer"
 
 SAMPLE_SECONDS = 240
 
@@ -127,7 +127,7 @@ async def interview(ctx: JobContext) -> None:
             close_on_disconnect=False,  # watch_absence gives them time to come back
             delete_room_on_close=True,  # ends the call for the candidate too
         ),
-        # Real candidates agreed to one copy, in Scanner. Keep no second one at LiveKit.
+        # Real candidates agreed to one copy, in RecruitVox. Keep no second one at LiveKit.
         **({"record": False} if real_interview else {}),
     )
 

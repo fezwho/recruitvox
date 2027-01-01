@@ -33,7 +33,7 @@ export function Component() {
   }
   return (
     <>
-      <title>Add a candidate | Scanner</title>
+      <title>Add a candidate | RecruitVox</title>
       <div className="title">
         <Link to={`/jobs/${job.id}`}>{job.title}</Link>
         <h1>Add a candidate</h1>

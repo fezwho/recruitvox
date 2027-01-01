@@ -69,7 +69,7 @@ def _path(interview_id: str) -> str:
 
 def _client(timeout: float) -> aiohttp.ClientSession:
     return aiohttp.ClientSession(
-        os.environ.get("SCANNER_API_URL", "http://127.0.0.1:8000"),
+        os.environ.get("RECRUITVOX_API_URL", "http://127.0.0.1:8000"),
         headers={"Authorization": f"Bearer {os.environ['INTERVIEWER_KEY']}"},
         timeout=aiohttp.ClientTimeout(total=timeout),
     )

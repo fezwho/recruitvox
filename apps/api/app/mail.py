@@ -1,4 +1,4 @@
-"""Emails that Scanner sends. While developing, Mailpit catches them all: http://localhost:8025."""
+"""Emails that RecruitVox sends. While developing, Mailpit catches them all: http://localhost:8025."""
 
 import html
 import logging
@@ -72,9 +72,9 @@ def send_team_invite(
         to=to,
         company=company,
         reply_to=reply_to,
-        subject=f"Join {company} on Scanner",
+        subject=f"Join {company} on RecruitVox",
         before=[
-            f"{invited_by} invites you to join {company} on Scanner, where the team runs its "
+            f"{invited_by} invites you to join {company} on RecruitVox, where the team runs its "
             f"video interviews. {ROLES[role]}",
         ],
         action="Join the team",
@@ -100,8 +100,8 @@ def _send(
         message = EmailMessage()
         # A header is one line. A name with a line break could otherwise add headers of its own.
         message["Subject"] = _one_line(subject)
-        sender = settings.mail_from or settings.smtp_username or "scanner@localhost"
-        message["From"] = Address(_one_line(f"{company} via Scanner"), addr_spec=sender)
+        sender = settings.mail_from or settings.smtp_username or "recruitvox@localhost"
+        message["From"] = Address(_one_line(f"{company} via RecruitVox"), addr_spec=sender)
         message["To"] = to
         message["Reply-To"] = reply_to
         message.set_content("\n\n".join([*before, f"{action}:\n{link}", after]))

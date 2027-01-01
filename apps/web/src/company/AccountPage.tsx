@@ -12,9 +12,9 @@ export default function AccountPage({ title, button, children, footer }: Props) 
   const busy = useNavigation().state !== 'idle'
   return (
     <>
-      <title>{`${title} | Scanner`}</title>
+      <title>{`${title} | RecruitVox`}</title>
       <header className="company-bar">
-        <Link to="/" aria-label="Scanner home page" className="logo">
+        <Link to="/" aria-label="RecruitVox home page" className="logo">
           <Logo />
         </Link>
         <ThemeToggle />

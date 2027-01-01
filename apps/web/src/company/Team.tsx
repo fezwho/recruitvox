@@ -45,7 +45,7 @@ export function Component() {
   const isOwner = me.role === 'owner'
   return (
     <>
-      <title>Team | Scanner</title>
+      <title>Team | RecruitVox</title>
       <h1>Team</h1>
       <ul className="rows">
         {members.map((member) => (

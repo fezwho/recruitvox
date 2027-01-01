@@ -7,7 +7,7 @@ import ThemeToggle from './ThemeToggle'
 export default function Home() {
   return (
     <div className="home">
-      <title>Scanner</title>
+      <title>RecruitVox</title>
       <header>
         <Logo />
         <nav aria-label="Account">
@@ -21,7 +21,7 @@ export default function Home() {
           <h1>Video interviews, held by AI</h1>
           <div>
             <p>
-              Scanner interviews your candidates using questions you approve, then shows you what
+              RecruitVox interviews your candidates using questions you approve, then shows you what
               they said behind every score.
             </p>
             <div className="actions">
@@ -55,7 +55,7 @@ export default function Home() {
       </main>
 
       <footer>
-        <a href="https://github.com/fezwho/scanner">Source code on GitHub</a>
+        <a href="https://github.com/fezwho/recruitvox">Source code on GitHub</a>
       </footer>
     </div>
   )

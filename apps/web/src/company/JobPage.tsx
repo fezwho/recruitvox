@@ -49,7 +49,7 @@ export function Component() {
 
   return (
     <>
-      <title>{`${job.title} | Scanner`}</title>
+      <title>{`${job.title} | RecruitVox`}</title>
       <h1>{job.title}</h1>
       <ul className="rows">
         <li className="job-row">

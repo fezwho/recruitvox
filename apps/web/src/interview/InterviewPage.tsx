@@ -25,7 +25,7 @@ export function Component() {
 
   return (
     <div className="interview">
-      <title>Interview | Scanner</title>
+      <title>Interview | RecruitVox</title>
       {invitation ? (
         <Interview
           key={attempt}

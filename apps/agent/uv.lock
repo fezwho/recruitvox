@@ -1075,7 +1075,7 @@ wheels = [
 ]
 
 [[package]]
-name = "scanner-agent"
+name = "recruitvox-agent"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

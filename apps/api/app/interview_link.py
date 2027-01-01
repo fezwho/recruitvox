@@ -20,7 +20,7 @@ from app.security import Bearer, Db, hash_token
 router = APIRouter(prefix="/api/interview")
 
 # Must match AGENT_NAME in apps/agent/src/agent.py.
-AGENT_NAME = "scanner-interviewer"
+AGENT_NAME = "recruitvox-interviewer"
 
 # Joining again after a lost connection is fine. Endless restarts would spend our credits.
 MAX_STARTS = 10

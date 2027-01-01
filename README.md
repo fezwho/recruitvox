@@ -1,10 +1,10 @@
-# Scanner
+# RecruitVox
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. The whole path works on your own computer: a company posts a job, uploads a CV, approves the questions that AI drafts, and Scanner emails the candidate a link. The candidate is interviewed on camera. The company then reads a scored report next to the recording, the transcript and a list of moments to check. Putting it online comes next.
+**Status:** in development. The whole path works on your own computer: a company posts a job, uploads a CV, approves the questions that AI drafts, and RecruitVox emails the candidate a link. The candidate is interviewed on camera. The company then reads a scored report next to the recording, the transcript and a list of moments to check. Putting it online comes next.
 
-![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
+![RecruitVox home page, with an example report that underlines the words behind a score](docs/home.png)
 
 ## Structure
 
@@ -33,7 +33,7 @@ INTERVIEWER_KEY=<output of: python -c "import secrets; print(secrets.token_urlsa
 
 Then start everything with `npm run dev` and open http://localhost:5173. Interviews are cut to 4 minutes to save LiveKit credits. Set `MAX_INTERVIEW_SECONDS` in `.env.local` to change that.
 
-Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one. Restart `npm run dev` after every change to `.env.local`, because Scanner only reads it when it starts.
+Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.org/) catches them, and you can read them at http://localhost:8025. To send real ones, fill in the `SMTP_` lines from `.env.example`. With Gmail, that takes an [app password](https://support.google.com/accounts/answer/185833), not your normal one. Restart `npm run dev` after every change to `.env.local`, because RecruitVox only reads it when it starts.
 
 ## Test
 
@@ -59,7 +59,7 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 
 - A company can only create a link for a candidate whose questions are approved. The job, CV and questions are copied into the interview at that moment, so later edits never change an interview that was already sent out.
 - The candidate needs no account. The secret is in the part of the link after `#`, which browsers don't send to servers, and only its hash is stored. A link has a deadline, and creating a new one replaces it.
-- Scanner emails the link. If the mail server doesn't take the email, the company is told and can copy the link instead.
+- RecruitVox emails the link. If the mail server doesn't take the email, the company is told and can copy the link instead.
 - Joining needs a working camera and microphone, and the candidate's agreement to be recorded.
 - The candidate's browser can read the pass it gets for the call, so the pass only holds an ID. The interviewer fetches the job, CV and questions from the API with its own key.
 - The candidate's browser records their camera and both voices, and sends a piece every 5 seconds. A crash loses only the last seconds. LiveKit keeps no copy.
@@ -96,7 +96,7 @@ Two of the developer interviews were also scored five times each by a single jud
 
 ## Moments to check
 
-During the call, Scanner notes moments that a person may want to watch. They are shown next to the recording and never change a score.
+During the call, RecruitVox notes moments that a person may want to watch. They are shown next to the recording and never change a score.
 
 | Moment | Noted when |
 |--------|------------|
@@ -108,7 +108,7 @@ During the call, Scanner notes moments that a person may want to watch. They are
 
 - [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/web_js) looks at about three pictures a second in the candidate's browser. The pictures are never sent for this. Only the kind of moment, its time and its length reach the server. The model file is Google's, under the Apache 2.0 license.
 - People sit differently, so "away" is measured from where each person normally looks, not from one fixed point.
-- Scanner uses the direction of the head and eyes. It doesn't try to read emotions.
+- RecruitVox uses the direction of the head and eyes. It doesn't try to read emotions.
 - The candidate is told all this before agreeing to join.
 - MediaPipe's library sends usage data to Google. A Content Security Policy blocks that, because the page may only connect to its own server and LiveKit.
 

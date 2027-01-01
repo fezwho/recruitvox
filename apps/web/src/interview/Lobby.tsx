@@ -71,8 +71,9 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
             </li>
             <li>Your camera stays on during the call.</li>
             <li>
-              Scanner notes when you look away for long, leave this page, or can't be seen, and when
-              another face appears. A person checks these notes, and they never change your score.
+              RecruitVox notes when you look away for long, leave this page, or can't be seen, and
+              when another face appears. A person checks these notes, and they never change your
+              score.
             </li>
             <li>If you lose the connection, open this link again within a minute.</li>
           </ul>

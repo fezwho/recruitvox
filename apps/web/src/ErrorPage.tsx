@@ -12,7 +12,7 @@ export default function ErrorPage() {
       : ["This page doesn't exist", 'The link may be old or mistyped.']
   return (
     <main className="message">
-      <title>{`${missing ? 'Page not found' : 'Something went wrong'} | Scanner`}</title>
+      <title>{`${missing ? 'Page not found' : 'Something went wrong'} | RecruitVox`}</title>
       <h1>{missing ? title : 'Something went wrong'}</h1>
       <p>{missing ? explanation : 'Please reload the page to try again.'}</p>
       <Link className="button" to="/">

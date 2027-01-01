@@ -1,7 +1,7 @@
 [project]
-name = "scanner-agent"
+name = "recruitvox-agent"
 version = "0.1.0"
-description = "Voice interviewer for Scanner"
+description = "Voice interviewer for RecruitVox"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "livekit-agents~=1.9",

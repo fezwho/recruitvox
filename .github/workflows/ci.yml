@@ -14,12 +14,12 @@ jobs:
       db:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: scanner
-          POSTGRES_PASSWORD: scanner
-          POSTGRES_DB: scanner
+          POSTGRES_USER: recruitvox
+          POSTGRES_PASSWORD: recruitvox
+          POSTGRES_DB: recruitvox
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U scanner -d scanner"
+          --health-cmd "pg_isready -U recruitvox -d recruitvox"
           --health-interval 2s --health-timeout 3s --health-retries 15
     defaults:
       run:

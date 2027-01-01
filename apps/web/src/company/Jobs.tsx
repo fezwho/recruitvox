@@ -12,7 +12,7 @@ export function Component() {
   const canEdit = useCanEdit()
   return (
     <>
-      <title>Jobs | Scanner</title>
+      <title>Jobs | RecruitVox</title>
       <div className="heading">
         <h1>Jobs</h1>
         {canEdit ? (

@@ -164,7 +164,7 @@ def test_the_pass_opens_one_room_and_brings_our_interviewer(owner, candidate, li
     assert set(claims.video.can_publish_sources) == {"camera", "microphone"}
     assert not (claims.video.room_admin or claims.video.room_create or claims.video.room_record)
     [agent] = claims.room_config.agents
-    assert (agent.agent_name, agent.deployment) == ("scanner-interviewer", "local")
+    assert (agent.agent_name, agent.deployment) == ("recruitvox-interviewer", "local")
     assert claims.room_config.departure_timeout > 60  # as long as the interviewer waits
     # The candidate can read their pass, so it holds an ID and nothing about the questions.
     assert set(json.loads(agent.metadata)) == {"interview_id"}

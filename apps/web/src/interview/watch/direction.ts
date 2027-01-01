@@ -18,7 +18,7 @@ export function direction(result: FaceLandmarkerResult): Direction | null {
   const nearest = heads.reduce((best, head, i) => (head[14] > heads[best][14] ? i : best), 0)
   const head = heads[nearest]
   // Only the four numbers about eyes going sideways. The model also estimates smiles and frowns, and
-  // Scanner doesn't look at those.
+  // RecruitVox doesn't look at those.
   const eye = (name: string) =>
     result.faceBlendshapes[nearest]?.categories.find(({ categoryName }) => categoryName === name)
       ?.score ?? 0

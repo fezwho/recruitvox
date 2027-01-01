@@ -79,7 +79,7 @@ export function Component() {
 
   return (
     <>
-      <title>{`Interview with ${candidate.name} | Scanner`}</title>
+      <title>{`Interview with ${candidate.name} | RecruitVox`}</title>
       <div className="title">
         <Link to={`/jobs/${candidate.job.id}/candidates/${candidate.id}`}>{candidate.name}</Link>
         <h1>Interview</h1>
@@ -150,8 +150,8 @@ export function Component() {
           ) : (
             <p>
               {watched
-                ? 'Nothing stood out. Scanner notes long or repeated looks away, a hidden face, another face, and another tab or window.'
-                : "Scanner couldn't check this video, so please watch it yourself."}
+                ? 'Nothing stood out. RecruitVox notes long or repeated looks away, a hidden face, another face, and another tab or window.'
+                : "RecruitVox couldn't check this video, so please watch it yourself."}
             </p>
           )}
         </section>
