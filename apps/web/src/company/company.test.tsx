@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { api } from '../api'
@@ -192,6 +192,18 @@ test('a job shows how far each candidate is', async () => {
         ready: true,
         interview: { ...INVITED, state: 'finished' },
       },
+      ...[
+        ['Di', 'ready', 4.2],
+        ['Ed', 'ready', null],
+        ['Flo', 'writing', null],
+      ].map(([name, report_state, score]) => ({
+        id: name,
+        name,
+        email: `${name}@mail.com`,
+        approved: true,
+        ready: true,
+        interview: { ...INVITED, state: 'finished', report_state, score },
+      })),
     ],
   ]
   open('/jobs/job-1')
@@ -199,6 +211,9 @@ test('a job shows how far each candidate is', async () => {
   expect(await rowOf('Alex Morgan')).toContain('Ready to interview')
   expect(await rowOf('Bo')).toContain('Questions need approval')
   expect(await rowOf('Cy')).toContain('Interview finished')
+  expect(await rowOf('Di')).toContain('4.2 of 5')
+  expect(await rowOf('Ed')).toContain('No score')
+  expect(await rowOf('Flo')).toContain('Writing the report')
   expect(await rowOf('Questions for every candidate')).toContain('None yet')
 })
 
@@ -384,6 +399,128 @@ test('a line of the transcript plays the recording from that moment', async () =
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue()
   fireEvent.play(second)
   expect(pause.mock.contexts).toEqual([first])
+})
+
+const REPORT = {
+  overall: 3.8,
+  summary: 'Found a real cause.',
+  criteria: [
+    {
+      text: 'Reliable services',
+      importance: 'must',
+      score: 4,
+      reason: 'Specific and first-hand.',
+      quotes: [{ text: 'I split it up', at: '2027-01-05T10:00:32Z' }],
+    },
+    { text: 'Kubernetes', importance: 'nice', score: null, reason: 'Never came up.', quotes: [] },
+  ],
+  questions: [
+    { text: 'Why six services?', asked: true, answer: 'To deploy them apart.' },
+    { text: 'What broke?', asked: false, answer: '' },
+  ],
+}
+const FINISHED = {
+  ...INVITED,
+  state: 'finished',
+  finished_at: '2027-01-05T10:04:00Z',
+  transcript: [
+    { speaker: 'interviewer', text: 'Hello Alex.', at: '2027-01-05T10:00:02Z' },
+    { speaker: 'candidate', text: 'I split it up.', at: '2027-01-05T10:00:32Z' },
+  ],
+  recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
+  watched: true,
+  moments: [],
+  report: null as object | null,
+  report_state: 'missing',
+  score: null as number | null,
+}
+const READY = { ...FINISHED, report: REPORT, report_state: 'ready', score: 3.8 }
+const showResult = (interview: object) => {
+  answers['GET /candidates/alex/interview'] = [200, interview]
+  return open('/jobs/job-1/candidates/alex/interview')
+}
+
+test('every score shows the words behind it, and plays them', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  showResult(READY)
+  expect(await screen.findByText('3.8 of 5')).toBeTruthy()
+  const scored = screen.getByRole('heading', { name: 'Reliable services' }).closest('li')!
+  for (const text of ['4 of 5', 'Must have', 'Specific and first-hand.', 'I split it up']) {
+    expect(scored.textContent).toContain(text)
+  }
+  fireEvent.click(within(scored).getByRole('button', { name: 'Play from 0:30' }))
+  expect(play.mock.contexts.at(-1)).toBe(screen.getByLabelText('Recording'))
+  expect((screen.getByLabelText('Recording') as HTMLVideoElement).currentTime).toBe(32)
+
+  const unscored = screen.getByRole('heading', { name: 'Kubernetes' }).closest('li')!
+  expect(unscored.textContent).toContain('No score')
+  const notAsked = screen.getByRole('heading', { name: 'What broke?' }).closest('li')!
+  expect(notAsked.textContent).toContain('Not asked')
+  expect(screen.queryByRole('button', { name: 'Write the report' })).toBeNull()
+})
+
+test('without evidence, the report says so instead of showing a number', async () => {
+  showResult({ ...READY, score: null, report: { ...REPORT, overall: null } })
+  expect(await screen.findByText('No overall score')).toBeTruthy()
+})
+
+test('a missing report can be started, and appears when it is ready', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    showResult(FINISHED)
+    const start = await screen.findByRole('button', { name: 'Write the report' })
+    answers['POST /candidates/alex/interview/report'] = [204]
+    answers['GET /candidates/alex/interview'] = [200, { ...FINISHED, report_state: 'writing' }]
+    fireEvent.click(start)
+    expect(await screen.findByText(/^Writing the report/)).toBeTruthy()
+    answers['GET /candidates/alex/interview'] = [503, { detail: 'Down for a moment' }]
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(screen.getByText(/^Writing the report/)).toBeTruthy()
+    answers['GET /candidates/alex/interview'] = [200, READY]
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(await screen.findByText('Found a real cause.')).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(sent.some(({ call }) => call.startsWith('DELETE'))).toBe(false)
+})
+
+test('viewers cannot start a report', async () => {
+  answers['GET /me'] = [200, { ...ME, role: 'viewer' }]
+  showResult(FINISHED)
+  expect(await screen.findByText('There is no report of this interview yet.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Write the report' })).toBeNull()
+})
+
+test('deleting an interview asks first', async () => {
+  showResult(READY)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete interview' }))
+  answers['DELETE /candidates/alex/interview'] = [204]
+  fireEvent.click(screen.getByRole('button', { name: 'Delete interview' }))
+  await waitFor(() => expect(sent.at(-1)?.call).toBe('GET /candidates/alex'))
+  expect(sent.some(({ call }) => call === 'DELETE /candidates/alex/interview')).toBe(true)
+  expect(sent.some(({ call }) => call.startsWith('POST'))).toBe(false)
+})
+
+test('a recording that this browser cannot play is offered as a download', async () => {
+  answers['GET /candidates/alex/interview'] = [
+    200,
+    {
+      ...INVITED,
+      state: 'finished',
+      finished_at: '2027-01-05T10:04:00Z',
+      transcript: [{ speaker: 'interviewer', text: 'Hello Alex.', at: '2027-01-05T10:00:02Z' }],
+      recordings: [{ id: 'one', started_at: '2027-01-05T10:00:00Z' }],
+      watched: true,
+      moments: [],
+    },
+  ]
+  open('/jobs/job-1/candidates/alex/interview')
+  fireEvent.error(await screen.findByLabelText('Recording'))
+  expect(screen.getByRole('alert').textContent).toContain("This browser can't play the recording")
+  const download = screen.getByRole('link', { name: 'download the recording' })
+  expect(download.getAttribute('href')).toBe('/api/candidates/alex/interview/recordings/one')
+  expect(screen.queryByRole('button', { name: /Play from/ })).toBeNull()
 })
 
 test.each([

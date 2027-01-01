@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.db import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.model import ModelFailed  # noqa: E402
 
 PASSWORD = "correct horse battery"
 
@@ -32,7 +33,7 @@ def migrated_database():
 
 
 @pytest.fixture
-def db(migrated_database):
+def db(migrated_database, monkeypatch):
     """Everything a test writes is undone afterwards, even what the app commits."""
     with engine.connect() as connection:
         transaction = connection.begin()
@@ -45,6 +46,7 @@ def db(migrated_database):
                 yield session
 
         app.dependency_overrides[get_db] = one_per_request
+        monkeypatch.setattr("app.reports.SessionLocal", new_session)
         with new_session() as session:
             yield session
         app.dependency_overrides.clear()
@@ -56,6 +58,16 @@ def files(tmp_path, monkeypatch):
     """Uploads go to a temporary folder."""
     monkeypatch.setattr(settings, "storage_dir", tmp_path)
     return lambda: [path for path in tmp_path.rglob("*") if path.is_file()]
+
+
+@pytest.fixture(autouse=True)
+def scoring(monkeypatch):
+    """Finished interviews are scored on their own. Tests must never pay for that."""
+
+    def not_now(brief, turns):
+        raise ModelFailed("Tests don't ask the model")
+
+    monkeypatch.setattr("app.reports.score_interview", not_now)
 
 
 class FakeMailServer:

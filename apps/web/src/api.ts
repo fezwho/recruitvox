@@ -18,15 +18,33 @@ export type InterviewSummary = {
   state: InterviewState
   expires_at: string
   finished_at: string | null
+  /** `missing`: it failed, or the interview is older than reports. Null before the end. */
+  report_state: 'writing' | 'ready' | 'missing' | null
+  /** Out of 5. */
+  score: number | null
 }
 export type Turn = { speaker: 'interviewer' | 'candidate'; text: string; at: string }
 export type Moment = { kind: MomentKind; at: string; seconds: number }
+export type Report = {
+  overall: number | null
+  summary: string
+  criteria: {
+    text: string
+    importance: string | null
+    /** Null when the interview has no evidence. */
+    score: number | null
+    reason: string
+    quotes: { text: string; at: string }[]
+  }[]
+  questions: { text: string; asked: boolean; answer: string }[]
+}
 export type Interview = InterviewSummary & {
   transcript: Turn[] | null
   recordings: { id: string; started_at: string }[]
   /** Whether the candidate's browser could check the video. */
   watched: boolean
   moments: Moment[]
+  report: Report | null
 }
 /** What a candidate sees of their own interview. */
 export type Invitation = {

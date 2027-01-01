@@ -1,12 +1,9 @@
 """Asks a language model to draft interview questions. A person always approves them."""
 
-from datetime import timedelta
-
-from livekit import api
-from openai import OpenAI, OpenAIError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from app.config import settings
+from app.model import ModelFailed, ask
 from app.models import Job
 
 INSTRUCTIONS = """\
@@ -54,10 +51,6 @@ ONE_MORE = """
 they don't."""
 
 
-class DraftFailed(Exception):
-    """The model gave no usable answer."""
-
-
 class DraftQuestion(BaseModel):
     text: str
     good_answer: str
@@ -97,50 +90,13 @@ def draft_questions(
         material["cv"] = cv
     if written:
         material["questions_already_written"] = "\n".join(f"- {text}" for text in written)
-    draft = _ask(
-        INSTRUCTIONS.format(
-            count="1 question" if count == 1 else f"{count} questions",
-            level=job.level,
-            focus=(FOR_EVERYONE if cv is None else FOR_ONE) + (ONE_MORE if written else ""),
-        ),
-        # Without "<", a CV can't close its own section and pose as something else.
-        "\n\n".join(
-            f"<{name}>\n{text.replace('<', '&lt;')}\n</{name}>" for name, text in material.items()
-        ),
+    instructions = INSTRUCTIONS.format(
+        count="1 question" if count == 1 else f"{count} questions",
+        level=job.level,
+        focus=(FOR_EVERYONE if cv is None else FOR_ONE) + (ONE_MORE if written else ""),
     )
+    draft = ask(settings.drafting_model, instructions, material, Draft)
     questions = [q for q in draft.questions if q.text.strip()][:count]
     if not questions:
-        raise DraftFailed("The model returned no questions")
+        raise ModelFailed("The model returned no questions")
     return questions
-
-
-def _ask(instructions: str, material: str) -> Draft:
-    if not (settings.livekit_api_key and settings.livekit_api_secret):
-        raise DraftFailed("LiveKit is not configured")
-    token = (
-        api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-        .with_identity("scanner-api")
-        .with_inference_grants(api.access_token.InferenceGrants(perform=True))
-        .with_ttl(timedelta(minutes=10))
-        .to_jwt()
-    )
-    try:
-        with OpenAI(
-            base_url=settings.inference_url, api_key=token, timeout=60, max_retries=1
-        ) as client:
-            completion = client.chat.completions.parse(
-                model=settings.drafting_model,
-                messages=[
-                    {"role": "system", "content": instructions},
-                    {"role": "user", "content": material},
-                ],
-                response_format=Draft,
-                max_completion_tokens=8000,
-                # When the shared quota runs low, live interviews go first.
-                extra_headers={"X-LiveKit-Inference-Priority": "low"},
-            )
-    except (OpenAIError, ValidationError) as exc:
-        raise DraftFailed("The model did not answer") from exc
-    if not completion.choices or not (draft := completion.choices[0].message.parsed):
-        raise DraftFailed("The model did not answer in the right form")
-    return draft

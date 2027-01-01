@@ -65,6 +65,10 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
           <ul>
             <li>You'll talk with an AI interviewer, not a person, for about {minutes} minutes.</li>
             <li>Speak naturally. Pause to think, or interrupt it if you need to.</li>
+            <li>
+              AI scores what you say. Your accent and how you look don't count. A person at{' '}
+              {company} reads the report and decides.
+            </li>
             <li>Your camera stays on during the call.</li>
             <li>
               Scanner notes when you look away for long, leave this page, or can't be seen, and when
@@ -86,8 +90,8 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
               <label className="consent">
                 <input type="checkbox" required />
                 <span>
-                  I agree that my video, my voice, a transcript and these notes are saved, and that{' '}
-                  {company} can see them.
+                  I agree that my video, my voice, a transcript and these notes are saved, that AI
+                  scores my answers, and that {company} can see all of this.
                 </span>
               </label>
               <button className="button" disabled={joining}>

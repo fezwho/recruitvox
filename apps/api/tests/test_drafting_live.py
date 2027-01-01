@@ -1,4 +1,4 @@
-"""Asks the real model, so it costs a few cents: npm run test:drafting"""
+"""Asks the real model, so it costs a few cents: npm run test:models"""
 
 import re
 

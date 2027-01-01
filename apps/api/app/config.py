@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # LiveKit Inference: many AI models behind one address, paid from the LiveKit credits.
     inference_url: str = "https://agent-gateway.livekit.cloud/v1"
     drafting_model: str = "openai/gpt-6.1-terra"
+    # Costs more than the one above, but gives the same answers the same scores every time.
+    scoring_model: str = "openai/gpt-6.2-sol"
 
     # Companies choose a length per job. This caps it at 4 minutes to save credits while
     # developing. Set it to 3600 in production.

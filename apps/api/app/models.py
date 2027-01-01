@@ -179,6 +179,16 @@ class InterviewState(StrEnum):
     expired = "expired"
 
 
+class ReportState(StrEnum):
+    writing = "writing"
+    ready = "ready"
+    missing = "missing"  # it failed, or the server stopped halfway
+
+
+# Writing takes well under a minute. After this long, nobody is working on it any more.
+REPORT_TIMEOUT = timedelta(minutes=5)
+
+
 class Interview(Base):
     """One candidate's interview, from the link to the transcript."""
 
@@ -205,6 +215,13 @@ class Interview(Base):
     # Whether the candidate's browser could check the video. "No moments" means little without it.
     watched: Mapped[bool] = mapped_column(default=False, server_default=false())
 
+    # What scoring.py makes of the transcript. Written once, so nobody can ask again until they like
+    # the scores.
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSONB, deferred=True)
+    report_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    report_written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    score: Mapped[float | None]  # the overall one from the report, for lists
+
     recordings: Mapped[list["Recording"]] = relationship(
         order_by="Recording.started_at", viewonly=True
     )
@@ -221,6 +238,17 @@ class Interview(Base):
         if now >= self.expires_at:
             return InterviewState.expired
         return InterviewState.interrupted if self.started_at else InterviewState.invited
+
+    @property
+    def report_state(self) -> ReportState | None:
+        if not self.finished_at:
+            return None
+        if self.report_written_at:
+            return ReportState.ready
+        started = self.report_started_at
+        if started and datetime.now(UTC) < started + REPORT_TIMEOUT:
+            return ReportState.writing
+        return ReportState.missing
 
 
 class Recording(Base):

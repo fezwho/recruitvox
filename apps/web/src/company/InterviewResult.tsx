@@ -9,6 +9,7 @@ import {
 import { api, type Candidate, type Interview } from '../api'
 import DeleteButton from './DeleteButton'
 import { day, MOMENTS } from './options'
+import { Overall, Scores } from './Report'
 import { attempt, load } from './session'
 
 type Data = { candidate: Candidate; interview: Interview }
@@ -22,9 +23,13 @@ export async function loader({ params, request }: LoaderFunctionArgs): Promise<D
   return { candidate, interview }
 }
 
-export function action({ params }: ActionFunctionArgs) {
+export async function action({ params, request }: ActionFunctionArgs) {
+  const path = `/candidates/${params.candidateId}/interview`
+  if ((await request.formData()).get('intent') === 'report') {
+    return attempt(() => api(`${path}/report`, 'POST'))
+  }
   return attempt(async () => {
-    await api(`/candidates/${params.candidateId}/interview`, 'DELETE')
+    await api(path, 'DELETE')
     return redirect(`/jobs/${params.jobId}/candidates/${params.candidateId}`)
   })
 }
@@ -39,6 +44,10 @@ export function Component() {
   const [pinned, setPinned] = useState(recordings[0]?.id)
   const start = turns.length ? Date.parse(turns[0].at) : 0
 
+  // Recordings that this browser can't play.
+  const [failed, setFailed] = useState<string[]>([])
+  const playable = recordings.some(({ id }) => !failed.includes(id))
+
   /** Jump to the moment, in the last recording that had started by then. */
   function play(at: string) {
     const moment = Date.parse(at)
@@ -49,8 +58,10 @@ export function Component() {
     setPinned(recording.id)
     const from = Date.parse(recording.started_at)
     video.currentTime = Math.max(0, (moment - from) / 1000)
-    void video.play()
+    video.play().catch(() => {}) // the video shows what went wrong
   }
+
+  const source = (id: string) => `/api/candidates/${candidate.id}/interview/recordings/${id}`
 
   function pauseOthers(playing: HTMLVideoElement) {
     for (const video of videos.current.values()) if (video !== playing) video.pause()
@@ -58,7 +69,7 @@ export function Component() {
 
   function timeButton(at: string) {
     const time = clock(Date.parse(at) - start)
-    if (!recordings.length) return <span className="muted">{time}</span>
+    if (!playable) return <span className="muted">{time}</span>
     return (
       <button className="link" aria-label={`Play from ${time}`} onClick={() => play(at)}>
         {time}
@@ -78,31 +89,44 @@ export function Component() {
           </p>
         ) : null}
       </div>
+      <Overall interview={interview} path={`/candidates/${candidate.id}/interview`} />
       {recordings.length ? (
-        recordings.map(({ id }, index) => (
-          <video
-            key={id}
-            className={id === pinned ? 'pinned' : undefined}
-            ref={(video) => {
-              if (video) videos.current.set(id, video)
-              return () => void videos.current.delete(id)
-            }}
-            src={`/api/candidates/${candidate.id}/interview/recordings/${id}`}
-            aria-label={
-              recordings.length > 1
-                ? `Recording, part ${index + 1} of ${recordings.length}`
-                : 'Recording'
-            }
-            onLoadedMetadata={(event) => findLength(event.currentTarget)}
-            onPlay={(event) => pauseOthers(event.currentTarget)}
-            preload="metadata"
-            controls
-            playsInline
-          />
-        ))
+        recordings.map(({ id }, index) =>
+          failed.includes(id) ? (
+            <p key={id} role="alert">
+              This browser can't play the recording. Open this page in Chrome or Edge, or{' '}
+              <a href={source(id)} download={`${candidate.name} interview`}>
+                download the recording
+              </a>
+              .
+            </p>
+          ) : (
+            <video
+              key={id}
+              className={id === pinned ? 'pinned' : undefined}
+              ref={(video) => {
+                if (video) videos.current.set(id, video)
+                return () => void videos.current.delete(id)
+              }}
+              src={source(id)}
+              onError={() => setFailed((now) => [...now, id])}
+              aria-label={
+                recordings.length > 1
+                  ? `Recording, part ${index + 1} of ${recordings.length}`
+                  : 'Recording'
+              }
+              onLoadedMetadata={(event) => findLength(event.currentTarget)}
+              onPlay={(event) => pauseOthers(event.currentTarget)}
+              preload="metadata"
+              controls
+              playsInline
+            />
+          ),
+        )
       ) : (
         <p>There is no recording of this interview.</p>
       )}
+      <Scores report={interview.report} timeButton={timeButton} />
       {recordings.length ? (
         <section>
           <h2>Moments to check</h2>
@@ -152,7 +176,7 @@ export function Component() {
       </section>
       <DeleteButton
         label="Delete interview"
-        question="Delete the recording and the transcript for good?"
+        question="Delete the recording, the transcript and the report for good?"
       />
     </>
   )

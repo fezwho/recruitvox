@@ -4,10 +4,11 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import AwareDatetime, Field
 from sqlalchemy import select
 
+from app import reports
 from app.models import Interview
 from app.plan import interview_seconds
 from app.schemas import Input, Output
@@ -67,13 +68,18 @@ def read_brief(interview_id: UUID, db: Db) -> Assignment:
 
 
 @router.post("/transcript", status_code=204)
-def save_transcript(interview_id: UUID, body: Transcript, db: Db) -> None:
+def save_transcript(
+    interview_id: UUID, body: Transcript, db: Db, background: BackgroundTasks
+) -> None:
     interview = _get_interview(db, interview_id)
     if interview.finished_at:
         return
     if any(turn.speaker == "candidate" for turn in body.turns):
         interview.transcript = body.model_dump(mode="json")["turns"]
         interview.finished_at = datetime.now(UTC)
+        db.flush()
+        reports.claim(db, interview.id)
+        background.add_task(reports.write, interview.id)
     else:
         # Nothing was said, for example because the microphone failed. Let them try again.
         interview.started_at = None

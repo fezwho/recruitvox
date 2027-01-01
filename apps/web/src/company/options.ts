@@ -35,6 +35,10 @@ export const MOMENTS: Record<MomentKind, string> = {
   left_page: 'Had another tab or window open',
 }
 
+export function outOfFive(score: number): string {
+  return `${score} of 5`
+}
+
 export function day(date: string): string {
   return new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
 }

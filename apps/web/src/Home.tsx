@@ -51,13 +51,6 @@ export default function Home() {
               person reviews it, and the score stays the same.
             </p>
           </section>
-          <section>
-            <h2>What works today</h2>
-            <p>
-              Everything up to the interview itself, with its recording, transcript and moments to
-              check. Scores and reports are being built.
-            </p>
-          </section>
         </div>
       </main>
 

@@ -10,7 +10,7 @@
     "dev:web": "npm run dev --prefix apps/web",
     "test": "npm run db && concurrently -g \"npm:check:*\"",
     "test:interviewer": "uv run --directory apps/agent pytest -q -m live -n 6",
-    "test:drafting": "uv run --directory apps/api pytest -q -m live -n 4",
+    "test:models": "uv run --directory apps/api pytest -q -m live -n 4",
     "check:api": "uv run --directory apps/api ruff check . && uv run --directory apps/api ruff format --check . && uv run --directory apps/api pytest -q -n 4",
     "check:agent": "uv run --directory apps/agent ruff check . && uv run --directory apps/agent ruff format --check . && uv run --directory apps/agent pytest -q",
     "check:web": "npm run lint --prefix apps/web && npm run build --prefix apps/web && npm test --prefix apps/web"

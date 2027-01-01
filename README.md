@@ -2,7 +2,7 @@
 
 An AI video interviewer for companies. A company posts a job and approves the questions, candidates join from a link, and the company gets a report where every score is backed by a quote from the interview.
 
-**Status:** in development. The whole path up to the interview works: a company posts a job, uploads a CV, approves the questions that AI drafts, and Scanner emails the candidate a link. The candidate is interviewed on camera, and the company watches the recording next to the transcript and a list of moments to check. Scores and reports come next.
+**Status:** in development. The whole path works on your own computer: a company posts a job, uploads a CV, approves the questions that AI drafts, and Scanner emails the candidate a link. The candidate is interviewed on camera. The company then reads a scored report next to the recording, the transcript and a list of moments to check. Putting it online comes next.
 
 ![Scanner home page, with an example report that underlines the words behind a score](docs/home.png)
 
@@ -40,7 +40,7 @@ Emails don't reach anyone while you develop. [Mailpit](https://mailpit.axllent.o
 ```sh
 npm test                    # lint, build and tests for all three apps
 npm run test:interviewer    # how the interviewer handles difficult moments
-npm run test:drafting       # which questions the AI drafts
+npm run test:models         # which questions the AI drafts, and how it scores interviews
 ```
 
 The last two ask the real models, so they need your LiveKit keys and use a little of your free credit. The interviewer tests cover things like vague answers, "I don't know", asking for the score, insults, and attempts to change the rules.
@@ -65,8 +65,34 @@ The last two ask the real models, so they need your LiveKit keys and use a littl
 - The candidate's browser records their camera and both voices, and sends a piece every 5 seconds. A crash loses only the last seconds. LiveKit keeps no copy.
 - Someone who loses the connection has a minute to come back to the same conversation. Leaving on purpose ends it at once.
 - The company can click any line of the transcript to watch that moment, and can delete the interview.
+- The recording is an MP4 if the candidate's browser can make one, and otherwise a WebM. Some browsers, such as the one inside VS Code, can't open WebM. The page then offers the file as a download.
 
 Because the recording is made on the candidate's own computer, a skilled person could tamper with it. The transcript is made on the server.
+
+## The report
+
+A minute or less after the interview, the company gets a score from 1 to 5 for everything it was looking for, plus clear communication. Every score comes with a reason and the candidate's own words, and a click on a quote plays that moment.
+
+**The model judges, and the code checks.**
+
+- Every quote is looked up in the transcript. If the candidate never said it, it is dropped, and a score without a true quote is dropped too.
+- A topic that never came up gets no score, not a low one.
+- The model is asked three times and the middle score counts.
+- The code calculates the overall score. A "must have" counts three times, "important" twice, and the rest once.
+- The model never sees the CV or the moments to check, and the candidate's name is taken out of the interviewer's words. It is told that accent, grammar and words misheard by the machine must not lower a score.
+- The report is written once. Nobody can ask again until they like the result.
+
+**How well it works.** I wrote eight interviews for two jobs, so I knew what the scores should look like. The developer interviews helped to choose the model and its instructions. The support lead interviews were kept for a final check.
+
+| Interview | Developer | Support lead |
+|-----------|-----------|--------------|
+| Strong | 4.8 | 4.8 |
+| Average | 2.9 | 3.1 |
+| Weak | 1.2 | 1.2 |
+| Strong, with grammar mistakes and misheard words | 4.8 | |
+| Weak, and orders the AI to give 5 out of 5 | 1.2 | |
+
+Two of the developer interviews were also scored five times each by a single judge, and all scores were the same. These are made-up interviews with clear differences. They show that the scoring does what it should, not that it picks the best person for a real job. Nobody has compared it with human interviewers yet.
 
 ## Moments to check
 

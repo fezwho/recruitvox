@@ -5,15 +5,16 @@ from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import select
 
-from app import mail, storage
+from app import mail, reports, storage
 from app.candidates import InterviewSummary, get_candidate
 from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
 from app.schemas import Input, Output
+from app.scoring import Report
 from app.security import CurrentUser, Db, EditorUser, new_token
 
 router = APIRouter(prefix="/api/candidates/{candidate_id}/interview")
@@ -50,6 +51,7 @@ class InterviewOut(InterviewSummary):
     recordings: list[RecordingOut]
     watched: bool
     moments: list[MomentOut]
+    report: Report | None
 
 
 @router.post("", status_code=201)
@@ -111,6 +113,16 @@ def delete_interview(candidate_id: UUID, user: EditorUser, db: Db) -> None:
     db.delete(interview)
     db.commit()
     storage.delete(*files)
+
+
+@router.post("/report", status_code=204)
+def write_report(candidate_id: UUID, user: EditorUser, db: Db, background: BackgroundTasks) -> None:
+    """Only for a report that failed. An existing one stays as it is."""
+    interview = _get_interview(db, user, candidate_id)
+    if not reports.claim(db, interview.id):
+        raise HTTPException(409, "There is a report already, or it is being written")
+    background.add_task(reports.write, interview.id)
+    db.commit()
 
 
 @router.get("/recordings/{recording_id}")

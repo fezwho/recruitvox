@@ -8,8 +8,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field, StringConstraints, model_validator
 
 from app.candidates import CandidateOut, get_candidate
-from app.drafting import DraftFailed, DraftQuestion, draft_questions
+from app.drafting import DraftQuestion, draft_questions
 from app.jobs import JobOut, get_job
+from app.model import ModelFailed
 from app.models import Candidate, Job
 from app.schemas import MAX_GOOD_ANSWER, MAX_QUESTION, Input, Question
 from app.security import Db, EditorUser
@@ -123,7 +124,7 @@ def _draft(
 ) -> list[DraftQuestion]:
     try:
         return draft_questions(job, cv, written)
-    except DraftFailed as exc:
+    except ModelFailed as exc:
         raise HTTPException(
             503, "The AI didn't answer. Please try again, or write the questions yourself."
         ) from exc

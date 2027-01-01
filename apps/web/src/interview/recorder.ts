@@ -1,7 +1,15 @@
 import { RoomEvent, Track, type RemoteTrack, type Room } from 'livekit-client'
 import { createSender } from './sender'
 
-const TYPES = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+// MP4 with H.264 and AAC plays almost everywhere. Some browsers, such as the one inside VS Code,
+// can't open WebM at all, but Firefox can't record anything else.
+export const TYPES = [
+  'video/mp4;codecs=avc1.42E01F,mp4a.40.2',
+  'video/mp4;codecs=avc1.42E01F,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+  'video/mp4',
+]
 const PIECE_MS = 5000
 
 /**

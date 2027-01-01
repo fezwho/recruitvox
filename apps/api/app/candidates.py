@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app import storage
 from app.cv import MAX_BYTES, UnreadableCv, read_cv
 from app.jobs import get_job
-from app.models import Candidate, InterviewState, User
+from app.models import Candidate, Interview, InterviewState, ReportState, User
 from app.schemas import Email, Name, Output, Question
 from app.security import CurrentUser, Db, EditorUser
 
@@ -27,6 +27,8 @@ class InterviewSummary(Output):
     state: InterviewState
     expires_at: datetime
     finished_at: datetime | None
+    report_state: ReportState | None  # None before the interview is finished
+    score: float | None  # out of 5. None without a report, or without evidence for any score
 
 
 class CandidateSummary(Output):
@@ -63,7 +65,10 @@ class CandidateOut(CandidateSummary):
 def list_candidates(job_id: UUID, user: CurrentUser, db: Db) -> list[CandidateSummary]:
     job = get_job(db, user, job_id)
     candidates = db.scalars(
-        select(Candidate).where(Candidate.job_id == job.id).order_by(Candidate.created_at.desc())
+        select(Candidate)
+        .outerjoin(Interview)
+        .where(Candidate.job_id == job.id)
+        .order_by(Interview.score.desc().nulls_last(), Candidate.created_at.desc())
     )
     return [CandidateSummary.model_validate(candidate) for candidate in candidates]
 
