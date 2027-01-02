@@ -8,6 +8,10 @@ An AI video interviewer for companies. A company posts a job and approves the qu
 
 ![A job with its candidates, their scores and the interview plan](docs/job.png)
 
+## How it works
+
+![From a job post to a scored interview: the company posts a job, RecruitVox drafts a plan, the company approves it, the candidate joins a video call with the AI interviewer, and the report only has scores with a quote behind them](docs/flow.png)
+
 The ideas behind the interface are in [DESIGN.md](apps/web/DESIGN.md).
 
 ## Structure
