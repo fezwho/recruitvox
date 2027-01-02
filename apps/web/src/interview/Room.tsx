@@ -6,9 +6,13 @@ import {
   VideoTrack,
 } from '@livekit/components-react'
 import { Track } from 'livekit-client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import type { Invitation } from '../api'
+import { Leave, Microphone } from '../icons'
 import Logo from '../Logo'
-import { toTurns } from './turns'
+import Progress from '../timeline/Progress'
+import { clock } from '../timeline/times'
+import { toTurns, type Turn } from './turns'
 import { useCountdown } from './useCountdown'
 import Voice from './Voice'
 
@@ -19,21 +23,29 @@ const STATE_LABELS: Record<string, string> = {
   failed: 'The interviewer could not join. Please leave and try again.',
 }
 
-type Props = { onLeave: () => void; faceVisible: boolean }
+type Props = { parts: Invitation['parts']; onLeave: () => void; faceVisible: boolean }
 
-export default function Room({ onLeave, faceVisible }: Props) {
+export default function Room({ parts, onLeave, faceVisible }: Props) {
   const agent = useAgent()
   const camera = useSessionContext().local.cameraTrack
   const secondsLeft = useCountdown(Number(agent.attributes.seconds_left) || null)
+  const { part } = agent.attributes
+  const { messages } = useSessionMessages()
+  // Stays the same while only the clock moves, so that the transcript can be scrolled.
+  const turns = useMemo(() => toTurns(messages), [messages])
 
   return (
     <div className="room">
       <header className="bar">
         <Logo />
-        <p className="muted">Recording</p>
+        <div className="call-progress">
+          <p role="status">{part}</p>
+          <Progress parts={parts} current={part} />
+        </div>
+        <p className="recording">Recording</p>
         {secondsLeft !== null && (
           <p role="timer" className={secondsLeft <= 45 ? 'ending' : undefined}>
-            {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} left
+            {clock(secondsLeft)} left
           </p>
         )}
       </header>
@@ -41,10 +53,11 @@ export default function Room({ onLeave, faceVisible }: Props) {
       <main>
         <h1 className="visually-hidden">Interview</h1>
         <section className="tile stage" aria-label="AI interviewer">
-          <p role="status" className="part">
-            {agent.attributes.part}
-          </p>
           <Voice track={agent.microphoneTrack} state={agent.state} />
+          {/* So nobody has to remember the question. Screen readers have it in the transcript. */}
+          <p className="question" aria-hidden="true">
+            {turns.findLast(({ speaker }) => speaker === 'Interviewer')?.text}
+          </p>
           <p role="status">{STATE_LABELS[agent.state] ?? 'Connecting to the interviewer…'}</p>
         </section>
         <section className="tile self" aria-label="You">
@@ -57,12 +70,13 @@ export default function Room({ onLeave, faceVisible }: Props) {
             {faceVisible ? null : "We can't see your face. Check your light and camera."}
           </p>
         </section>
-        <Transcript />
+        <Transcript turns={turns} />
       </main>
 
       <footer className="controls">
         <MicrophoneToggle />
         <button className="button" onClick={onLeave}>
+          <Leave />
           Leave
         </button>
       </footer>
@@ -70,22 +84,21 @@ export default function Room({ onLeave, faceVisible }: Props) {
   )
 }
 
-function Transcript() {
-  const { messages } = useSessionMessages()
+function Transcript({ turns }: { turns: Turn[] }) {
   const list = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
     // Keep the newest line in view.
     if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [messages])
+  }, [turns])
 
   return (
     <section className="transcript" aria-labelledby="transcript-title">
       <h2 id="transcript-title">Transcript</h2>
       {/* Focusable, so it can be scrolled with the keyboard. */}
       <ol ref={list} tabIndex={0} aria-labelledby="transcript-title">
-        {messages.length === 0 && <li className="muted">The conversation will appear here.</li>}
-        {toTurns(messages).map(({ id, speaker, text }) => (
+        {turns.length === 0 && <li className="muted">The conversation will appear here.</li>}
+        {turns.map(({ id, speaker, text }) => (
           <li key={id}>
             <strong>{speaker}</strong>
             <p>{text}</p>
@@ -100,6 +113,7 @@ function MicrophoneToggle() {
   const { buttonProps, enabled } = useTrackToggle({ source: Track.Source.Microphone })
   return (
     <button {...buttonProps} className="button quiet toggle" data-on={enabled}>
+      <Microphone on={enabled} />
       Mic {enabled ? 'on' : 'off'}
     </button>
   )

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Invitation } from '../api'
 import Logo from '../Logo'
 import ThemeToggle from '../ThemeToggle'
+import Schedule from '../timeline/Schedule'
 import { useMicrophoneLevel } from './useMicrophoneLevel'
 import { loadFaceModel } from './watch/watch'
 
@@ -40,65 +41,36 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
 
   return (
     <>
-      <header className="bar">
+      <header className="bar page-bar">
         <Logo />
         <ThemeToggle />
       </header>
       <main className="lobby">
-        <div className="preview tile">
-          {stream ? (
-            <video ref={video} autoPlay muted playsInline aria-label="Your camera preview" />
-          ) : (
-            <p>Your camera is off</p>
-          )}
+        <div className="lobby-head">
+          <h1>{role}</h1>
+          <p className="muted">
+            Interview for {candidate} at {company}
+          </p>
         </div>
-        <div className="lobby-info">
-          <div>
-            <p className="muted">
-              {candidate}, {company}
-            </p>
-            <h1>{role}</h1>
+
+        <div className="lobby-join">
+          <div className="preview tile">
+            {stream ? (
+              <video ref={video} autoPlay muted playsInline aria-label="Your camera preview" />
+            ) : (
+              <p>Your camera is off</p>
+            )}
           </div>
           {state === 'live' ? (
             <p>Your interview is still running. Join again to continue.</p>
           ) : null}
-          <ul>
-            <li>You'll talk with an AI interviewer, not a person, for about {minutes} minutes.</li>
-            <li>
-              Speak naturally. Pause to think, or interrupt it if you need to. It may interrupt a
-              long answer too, so that there is time for everything.
-            </li>
-            <li>
-              AI scores what you say. Your accent and how you look don't count. A person at{' '}
-              {company} reads the report and decides.
-            </li>
-            <li>Your camera stays on during the call.</li>
-            <li>
-              RecruitVox notes when you look away for long, leave this page, or can't be seen, and
-              when another face appears. A person checks these notes, and they never change your
-              score.
-            </li>
-            <li>If you lose the connection, open this link again within three minutes.</li>
-          </ul>
-          {parts.length ? (
-            <table>
-              <caption>What you'll talk about</caption>
-              <tbody>
-                {parts.map((part) => (
-                  <tr key={part.title}>
-                    <th scope="row">{part.title}</th>
-                    <td>{part.minutes} min</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
-          {about ? (
-            <details>
-              <summary>What {company} wants you to know</summary>
-              <p>{about}</p>
-            </details>
-          ) : null}
+          {(refused || error) && (
+            <p role="alert">
+              {refused
+                ? "We can't reach your camera or microphone. Allow both in your browser, check no other app is using them, then try again."
+                : error}
+            </p>
+          )}
           {stream ? (
             <form
               onSubmit={(event) => {
@@ -117,22 +89,52 @@ export default function Lobby({ invitation, onJoin, joining, error }: Props) {
                   scores my answers, and that {company} can see all of this.
                 </span>
               </label>
-              <button className="button" disabled={joining}>
+              <button className="button large" disabled={joining}>
                 {joining ? 'Joining…' : 'Join interview'}
               </button>
             </form>
           ) : (
-            <button className="button" onClick={turnOn} disabled={asking}>
+            <button className="button large" onClick={turnOn} disabled={asking}>
               {asking ? 'Waiting for permission…' : 'Turn on camera and microphone'}
             </button>
           )}
-          {(refused || error) && (
-            <p role="alert">
-              {refused
-                ? "We can't reach your camera or microphone. Allow both in your browser, check no other app is using them, then try again."
-                : error}
-            </p>
-          )}
+        </div>
+
+        <div className="lobby-info">
+          {parts.length ? (
+            <section>
+              <h2>What you'll talk about</h2>
+              <Schedule parts={parts} />
+            </section>
+          ) : null}
+          <section>
+            <h2>Good to know</h2>
+            <ul>
+              <li>
+                You'll talk with an AI interviewer, not a person, for about {minutes} minutes.
+              </li>
+              <li>
+                Speak naturally. Pause to think, or interrupt it if you need to. It may interrupt a
+                long answer too, so that there is time for everything.
+              </li>
+              <li>
+                AI scores what you say. Your accent and how you look don't count. A person at{' '}
+                {company} reads the report and decides.
+              </li>
+              <li>
+                Your camera stays on during the call. RecruitVox notes when you look away for long,
+                leave this page, or can't be seen, and when another face appears. A person checks
+                these notes, and they never change your score.
+              </li>
+              <li>If you lose the connection, open this link again within three minutes.</li>
+            </ul>
+          </section>
+          {about ? (
+            <details>
+              <summary>What {company} wants you to know</summary>
+              <p>{about}</p>
+            </details>
+          ) : null}
         </div>
       </main>
     </>

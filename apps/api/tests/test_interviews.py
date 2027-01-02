@@ -509,3 +509,18 @@ def test_deleting_removes_the_recording_file(owner, job, candidate, link, files,
     assert owner.delete(url).status_code == 204
     assert len(files()) == (1 if target == "interview" else 0)
     assert browser().get("/api/interview", headers=link).status_code == 404
+
+
+def test_the_list_of_jobs_counts_candidates_and_interviews(owner, job, candidate, link, stranger):
+    job_id = job.rpartition("/")[2]
+    add_candidate(owner, job_id, email="second@mail.com")
+    empty = owner.post("/api/jobs", json=JOB | {"title": "Designer"}).json()
+
+    def counts():
+        rows = owner.get("/api/jobs").json()
+        return {row["id"]: (row["approved"], row["candidates"], row["interviewed"]) for row in rows}
+
+    assert counts() == {job_id: (True, 2, 0), empty["id"]: (False, 0, 0)}
+    hand_in(start(link), ("candidate", "I split it up."))
+    assert counts()[job_id] == (True, 2, 1)
+    assert stranger.get("/api/jobs").json() == []

@@ -8,6 +8,7 @@ import {
 import { api, type Delivery, type Invite, type Me, type Member, type SentLink } from '../api'
 import Field from './Field'
 import { day, ROLES } from './options'
+import PageHead from './PageHead'
 import SecretLink from './SecretLink'
 import { attempt, load, useMe } from './session'
 
@@ -46,7 +47,7 @@ export function Component() {
   return (
     <>
       <title>Team | RecruitVox</title>
-      <h1>Team</h1>
+      <PageHead title="Team" />
       <ul className="rows">
         {members.map((member) => (
           <MemberRow key={member.id} member={member} editable={isOwner && member.id !== me.id} />
@@ -84,7 +85,7 @@ function MemberRow({ member, editable }: { member: Member; editable: boolean }) 
       ) : confirming ? (
         <span className="actions">
           Remove {member.name}?
-          <button className="button" onClick={() => change({ intent: 'remove' })}>
+          <button className="button danger" onClick={() => change({ intent: 'remove' })}>
             Remove
           </button>
           <button className="button quiet" onClick={() => setConfirming(false)}>

@@ -1,7 +1,8 @@
-import { Link, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from 'react-router'
+import { useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from 'react-router'
 import type { Job } from '../api'
 import { changeQuestions } from './changeQuestions'
 import { PRACTICAL } from './options'
+import PageHead from './PageHead'
 import QuestionSet from './QuestionSet'
 import { load } from './session'
 
@@ -18,10 +19,13 @@ export function Component() {
   return (
     <>
       <title>{`Interview plan for ${job.title} | RecruitVox`}</title>
-      <div className="title">
-        <Link to={`/jobs/${job.id}`}>{job.title}</Link>
-        <h1>Interview plan</h1>
-      </div>
+      <PageHead
+        title="Interview plan"
+        trail={[
+          ['Jobs', '/jobs'],
+          [job.title, `/jobs/${job.id}`],
+        ]}
+      />
       <QuestionSet
         path={`/jobs/${job.id}/plan`}
         parts={job.parts}

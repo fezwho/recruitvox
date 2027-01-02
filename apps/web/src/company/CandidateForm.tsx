@@ -10,6 +10,7 @@ import {
 } from 'react-router'
 import { api, type Candidate, type Job } from '../api'
 import Field from './Field'
+import PageHead from './PageHead'
 import { attempt, load, useCanEdit } from './session'
 
 export function loader({ params, request }: LoaderFunctionArgs) {
@@ -34,10 +35,13 @@ export function Component() {
   return (
     <>
       <title>Add a candidate | RecruitVox</title>
-      <div className="title">
-        <Link to={`/jobs/${job.id}`}>{job.title}</Link>
-        <h1>Add a candidate</h1>
-      </div>
+      <PageHead
+        title="Add a candidate"
+        trail={[
+          ['Jobs', '/jobs'],
+          [job.title, `/jobs/${job.id}`],
+        ]}
+      />
       <Form method="post" encType="multipart/form-data" className="form">
         <Field label="Name" name="name" maxLength={100} autoComplete="off" />
         <Field label="Email" name="email" type="email" autoComplete="off" />

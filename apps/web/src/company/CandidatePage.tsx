@@ -1,5 +1,4 @@
 import {
-  Link,
   redirect,
   useLoaderData,
   type ActionFunctionArgs,
@@ -11,6 +10,7 @@ import { createLink } from './createLink'
 import DeleteButton from './DeleteButton'
 import InterviewStatus from './InterviewStatus'
 import { minutes } from './parts'
+import PageHead from './PageHead'
 import QuestionSet from './QuestionSet'
 import { attempt, load } from './session'
 
@@ -38,37 +38,43 @@ export function Component() {
   return (
     <>
       <title>{`${candidate.name} | RecruitVox`}</title>
-      <div className="heading">
-        <div className="title">
-          <Link to={`/jobs/${job.id}`}>{job.title}</Link>
-          <h1>{candidate.name}</h1>
-          <p className="muted">{candidate.email}</p>
-        </div>
+      <PageHead
+        title={candidate.name}
+        trail={[
+          ['Jobs', '/jobs'],
+          [job.title, `/jobs/${job.id}`],
+        ]}
+        note={candidate.email}
+      >
         <a className="button quiet" href={`/api/candidates/${candidate.id}/cv`}>
           Download CV
         </a>
+      </PageHead>
+      <div className="with-side">
+        <div className="main">
+          <InterviewStatus candidate={candidate} />
+          <section>
+            <h2>Questions only for {candidate.name}</h2>
+            <QuestionSet
+              path={`/candidates/${candidate.id}/questions`}
+              parts={job.parts}
+              questions={candidate.questions}
+              approved={candidate.approved}
+            />
+          </section>
+          <details>
+            <summary>What RecruitVox read in the CV</summary>
+            <p className="description">{candidate.cv_text}</p>
+          </details>
+          <DeleteButton
+            label="Delete candidate"
+            question={`Delete ${candidate.name}, their CV and their interview?`}
+          />
+        </div>
+        {['live', 'finished'].includes(candidate.interview?.state ?? '') ? null : (
+          <WholeInterview candidate={candidate} />
+        )}
       </div>
-      <InterviewStatus candidate={candidate} />
-      <section>
-        <h2>Questions only for {candidate.name}</h2>
-        <QuestionSet
-          path={`/candidates/${candidate.id}/questions`}
-          parts={job.parts}
-          questions={candidate.questions}
-          approved={candidate.approved}
-        />
-      </section>
-      {['live', 'finished'].includes(candidate.interview?.state ?? '') ? null : (
-        <WholeInterview candidate={candidate} />
-      )}
-      <details>
-        <summary>What RecruitVox read in the CV</summary>
-        <p className="description">{candidate.cv_text}</p>
-      </details>
-      <DeleteButton
-        label="Delete candidate"
-        question={`Delete ${candidate.name}, their CV and their interview?`}
-      />
     </>
   )
 }
@@ -78,7 +84,7 @@ function WholeInterview({ candidate: { job, plan } }: { candidate: Candidate }) 
   const planned = Math.ceil(plan.parts.reduce((sum, { seconds }) => sum + seconds, 0) / 60)
   const tooMany = plan.parts.some(({ questions, fits }) => fits < questions.length)
   return (
-    <section>
+    <section className="side whole">
       <h2>The whole interview</h2>
       <p>
         {planned < job.interview_minutes
@@ -93,13 +99,13 @@ function WholeInterview({ candidate: { job, plan } }: { candidate: Candidate }) 
             <span>{minutes(Math.max(1, Math.round(seconds / 60)))}</span>
           </div>
           {questions.length ? (
-            <ol className="order">
+            <ul className="order">
               {questions.map(({ text }, index) => (
                 <li key={index} className={index < fits ? undefined : 'muted'}>
                   {text}
                 </li>
               ))}
-            </ol>
+            </ul>
           ) : kind === 'closing' ? null : (
             <p className="muted">No questions yet</p>
           )}

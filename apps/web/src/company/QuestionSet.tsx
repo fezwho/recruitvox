@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useFetcher } from 'react-router'
 import type { Part, Question } from '../api'
+import Schedule from '../timeline/Schedule'
 import type { QuestionChange, QuestionResult } from './changeQuestions'
 import { byPart, minutes } from './parts'
 import QuestionEditor from './QuestionEditor'
@@ -48,7 +49,7 @@ export default function QuestionSet({ path, parts, questions, approved, practica
   if (questions.length === 0 && !(canEdit && writing)) {
     if (!canEdit) return <p>No questions yet. A recruiter or owner in your team can add them.</p>
     return (
-      <>
+      <div className="empty">
         <p>
           {isPlan
             ? 'No questions yet. Let AI draft topics and questions from the job, or write your own.'
@@ -63,21 +64,30 @@ export default function QuestionSet({ path, parts, questions, approved, practica
             Write my own
           </button>
         </div>
-      </>
+      </div>
     )
   }
   if (!canEdit || (approved && changing !== questions)) {
     return (
       <>
-        <p>{approved ? 'Approved.' : 'Waiting for approval by a recruiter or owner.'}</p>
-        <Plan parts={parts} questions={questions} practical={practical} />
-        {canEdit ? (
-          <div className="actions">
+        <div className="heading">
+          <p>{approved ? 'Approved.' : 'Waiting for approval by a recruiter or owner.'}</p>
+          {canEdit ? (
             <button className="button quiet" onClick={() => setChanging(questions)}>
               {isPlan ? 'Change the plan' : 'Change questions'}
             </button>
+          ) : null}
+        </div>
+        <div className={isPlan ? 'with-side' : undefined}>
+          {isPlan ? (
+            <div className="side">
+              <Schedule parts={parts} />
+            </div>
+          ) : null}
+          <div className="main">
+            <Plan parts={parts} questions={questions} practical={practical} />
           </div>
-        ) : null}
+        </div>
       </>
     )
   }
@@ -118,9 +128,11 @@ export default function QuestionSet({ path, parts, questions, approved, practica
             </button>
           </div>
         ) : (
-          <button className="link" onClick={() => setReplacing(true)}>
-            Start over with a new draft
-          </button>
+          <p>
+            <button className="link muted" onClick={() => setReplacing(true)}>
+              Start over with a new draft
+            </button>
+          </p>
         )
       ) : null}
     </>

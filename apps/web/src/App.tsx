@@ -1,13 +1,14 @@
-import { Outlet, type RouteObject } from 'react-router'
+import type { RouteObject } from 'react-router'
 import { COMPANY_ROUTE, logOut } from './company/session'
 import ErrorPage from './ErrorPage'
 import Home from './Home'
+import Root from './Root'
 
 // Pages other than the home page load when they are opened. The call page is the largest,
 // because it needs LiveKit's video library.
 export const routes: RouteObject[] = [
   {
-    Component: Outlet,
+    Component: Root,
     ErrorBoundary: ErrorPage,
     HydrateFallback: () => (
       <div className="page-loading" role="status">

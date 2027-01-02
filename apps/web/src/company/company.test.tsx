@@ -150,7 +150,7 @@ test('posting a job sends every field, in order', async () => {
   open('/jobs/new')
   await screen.findByLabelText('Job title')
   type('Job title', 'Backend Developer')
-  type('Interview length', '30')
+  fireEvent.click(screen.getByLabelText('30 minutes'))
   type('Job description', 'Own the order service.')
   type('Quality or skill 1', 'Reliable services')
   fireEvent.click(screen.getByText('Add another'))
@@ -188,6 +188,18 @@ test('a refused job keeps what was typed', async () => {
   fireEvent.submit(screen.getByLabelText('Job title').closest('form')!)
   expect((await screen.findByRole('alert')).textContent).toBe('Please check: interview minutes.')
   expect((screen.getByLabelText('Job title') as HTMLInputElement).value).toBe('Backend Developer')
+})
+
+test('the list of jobs shows which ones need you', async () => {
+  const row = { ...JOB, approved: false, candidates: 6, interviewed: 3 }
+  answers['GET /jobs'] = [200, [row, { ...row, id: 'job-2', title: 'Designer', approved: true }]]
+  open('/jobs')
+  const cells = async (title: string) =>
+    within((await screen.findByText(title)).closest('tr')!)
+      .getAllByRole('cell')
+      .map(({ textContent }) => textContent)
+  expect(await cells('Backend Developer')).toEqual(['Needs approval', '20', '6', '3', ''])
+  expect((await cells('Designer'))[0]).toBe('Approved')
 })
 
 test('deleting a job asks first', async () => {
@@ -238,14 +250,16 @@ test('a job shows how far each candidate is', async () => {
     ],
   ]
   open('/jobs/job-1')
-  const rowOf = async (text: string) => (await screen.findByText(text)).closest('li')!.textContent
+  const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr')!.textContent
   expect(await rowOf('Alex Morgan')).toContain('Ready to interview')
   expect(await rowOf('Bo')).toContain('Questions need approval')
   expect(await rowOf('Cy')).toContain('Interview finished')
   expect(await rowOf('Di')).toContain('4.2 of 5')
   expect(await rowOf('Ed')).toContain('No score')
   expect(await rowOf('Flo')).toContain('Writing the report')
-  expect(await rowOf('Interview plan')).toContain('No questions yet')
+  const plan = screen.getByRole('heading', { name: 'Interview plan' }).closest('section')!
+  expect(plan.textContent).toContain('No questions yet')
+  expect(within(plan).getByRole('link', { name: 'Write the plan' })).toBeTruthy()
 })
 
 test('adding a candidate sends a form and opens the candidate', async () => {
@@ -570,6 +584,27 @@ test('every score shows the words behind it, and plays them', async () => {
   const notAsked = screen.getByRole('heading', { name: 'What broke?' }).closest('li')!
   expect(notAsked.textContent).toContain('Not asked')
   expect(screen.queryByRole('button', { name: 'Write the report' })).toBeNull()
+})
+
+test('the timeline moves the recording, and the transcript follows', async () => {
+  showResult(READY)
+  const slider = (await screen.findByLabelText('Position in the interview')) as HTMLInputElement
+  const video = screen.getByLabelText('Recording') as HTMLVideoElement
+  const spoken = () => document.querySelector('[aria-current="true"] p')?.textContent
+  expect(spoken()).toBeUndefined() // nothing was played yet
+
+  fireEvent.change(slider, { target: { value: '31' } })
+  expect(video.currentTime).toBe(33) // the recording began two seconds before the first word
+  expect(spoken()).toBe('I split it up.')
+  expect(slider.getAttribute('aria-valuetext')).toBe('0:31')
+
+  Object.defineProperty(video, 'paused', { value: false })
+  video.currentTime = 10
+  fireEvent.timeUpdate(video)
+  expect(spoken()).toBe('Hello Alex.')
+  expect(slider.value).toBe('8')
+  // The answer that a score rests on stands out.
+  expect(document.querySelectorAll('.speech .candidate.on')).toHaveLength(1)
 })
 
 test('a report shows what was agreed, what is not scored, and what was not reached', async () => {

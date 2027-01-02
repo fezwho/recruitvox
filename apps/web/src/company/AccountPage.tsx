@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { Form, Link, useActionData, useNavigation } from 'react-router'
+import { PLANS } from '../example'
 import Logo from '../Logo'
 import ThemeToggle from '../ThemeToggle'
+import Schedule from '../timeline/Schedule'
 import './company.css'
 
 type Props = { title: string; button: string; children: ReactNode; footer?: ReactNode }
@@ -14,21 +16,27 @@ export default function AccountPage({ title, button, children, footer }: Props) 
     <>
       <title>{`${title} | RecruitVox`}</title>
       <header className="company-bar">
-        <Link to="/" aria-label="RecruitVox home page" className="logo">
+        <Link to="/" aria-label="RecruitVox home page">
           <Logo />
         </Link>
         <ThemeToggle />
       </header>
       <main className="account">
-        <h1>{title}</h1>
-        <Form method="post" className="form">
-          {children}
-          {result ? <p role="alert">{result.error}</p> : null}
-          <button className="button" disabled={busy}>
-            {button}
-          </button>
-        </Form>
-        {footer}
+        <div className="account-form">
+          <h1>{title}</h1>
+          <Form method="post" className="form">
+            {children}
+            {result ? <p role="alert">{result.error}</p> : null}
+            <button className="button" disabled={busy}>
+              {button}
+            </button>
+          </Form>
+          {footer}
+        </div>
+        <figure className="account-plan">
+          <Schedule parts={PLANS[20]} />
+          <figcaption>A 20 minute interview for a backend developer</figcaption>
+        </figure>
       </main>
     </>
   )

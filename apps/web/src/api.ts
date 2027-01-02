@@ -5,6 +5,8 @@ export type Me = { id: string; name: string; email: string; role: Role; company:
 export type Member = { id: string; name: string; email: string; role: Role }
 export type Invite = { id: string; email: string; role: Role; expires_at: string }
 export type JobSummary = { id: string; title: string; level: string; interview_minutes: number }
+/** One line of the list of jobs. */
+export type JobRow = JobSummary & { approved: boolean; candidates: number; interviewed: number }
 export type LookingFor = { text: string; importance: string }
 export type PartKind = 'opening' | 'topic' | 'practical' | 'closing'
 export type Part = { id: string; kind: PartKind; title: string; minutes: number }

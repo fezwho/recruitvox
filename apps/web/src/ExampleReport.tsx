@@ -1,78 +1,61 @@
 import { useState } from 'react'
+import { CRITERIA, LENGTH, SECTIONS, TURNS } from './example'
+import { clock } from './timeline/times'
+import Speech from './timeline/Speech'
+import Steps from './timeline/Steps'
 
-const TRANSCRIPT = [
-  {
-    speaker: 'Interviewer',
-    parts: ['Tell me about something you built that broke in production.'],
-  },
-  {
-    speaker: 'Candidate',
-    parts: [
-      'Our payments service charged some customers twice. ',
-      { id: 'owns', text: 'I owned the fix.' },
-      ' ',
-      {
-        id: 'cause',
-        text: 'I gave every payment a unique key, so a retry could never charge again.',
-      },
-    ],
-  },
-  { speaker: 'Interviewer', parts: ['How did you know it worked?'] },
-  {
-    speaker: 'Candidate',
-    parts: [
-      { id: 'checks', text: 'We replayed a day of traffic and compared the totals.' },
-      ' They matched.',
-    ],
-  },
-]
-
-const CRITERIA = [
-  { id: 'cause', name: 'Finds the root cause', score: 5 },
-  { id: 'owns', name: 'Takes ownership', score: 4 },
-  { id: 'checks', name: 'Checks the result', score: 4 },
-  { id: 'weighs', name: 'Weighs alternatives', score: null },
-]
-
-/** Pick a score to see the words behind it. */
+/** Pick a score to see the words behind it, and when they were said. */
 export default function ExampleReport() {
-  const [selected, setSelected] = useState('cause')
-  const noEvidence = CRITERIA.find(({ id }) => id === selected)?.score === null
+  const [selected, setSelected] = useState(CRITERIA[0])
+  const { turn, question, answer, proof, rest } = selected
 
   return (
-    <figure className="report">
-      <figcaption>Example report. Select a score to see the words behind it.</figcaption>
-      <div className="report-body">
-        <div className="report-scores">
-          {CRITERIA.map(({ id, name, score }) => (
-            <button key={id} aria-pressed={id === selected} onClick={() => setSelected(id)}>
-              <span>{name}</span>
-              <span>{score === null ? 'No score' : `${score} of 5`}</span>
+    <figure className="example" aria-label="Example report">
+      <div className="example-body">
+        <div className="example-scores">
+          {CRITERIA.map((criterion) => (
+            <button
+              key={criterion.name}
+              aria-pressed={criterion === selected}
+              onClick={() => setSelected(criterion)}
+            >
+              <span>{criterion.name}</span>
+              {criterion.score === null ? null : <Steps score={criterion.score} />}
+              <span className="value">
+                {criterion.score === null ? 'No score' : `${criterion.score} of 5`}
+              </span>
             </button>
           ))}
-          <p role="status">
-            {noEvidence
-              ? 'The candidate never talked about this, so it gets no score instead of a guess.'
-              : 'The underlined words are why this score was given.'}
-          </p>
         </div>
-        <div className="report-quotes">
-          {TRANSCRIPT.map(({ speaker, parts }, line) => (
-            <p key={line} className={speaker === 'Candidate' ? 'said' : 'asked'}>
-              <span className="visually-hidden">{speaker}: </span>
-              {parts.map((part) =>
-                typeof part === 'string' ? (
-                  part
-                ) : part.id === selected ? (
-                  <mark key={part.id}>{part.text}</mark>
-                ) : (
-                  <span key={part.id}>{part.text}</span>
-                ),
-              )}
+        <div className="example-words" role="status">
+          {turn === undefined ? (
+            <p className="said">
+              The candidate never talked about this, so it gets no score instead of a guess.
             </p>
-          ))}
+          ) : (
+            <>
+              <p className="asked">
+                <span className="visually-hidden">Interviewer: </span>
+                {question}
+              </p>
+              <p className="said">
+                <span className="visually-hidden">Candidate: </span>
+                {answer}
+                <mark>{proof}</mark>
+                {rest}
+              </p>
+              <p className="muted">At {clock(TURNS[turn].from)} in the interview</p>
+            </>
+          )}
         </div>
       </div>
+      <Speech
+        turns={TURNS}
+        sections={SECTIONS}
+        length={LENGTH}
+        picked={turn === undefined ? [] : [turn]}
+      />
+      <figcaption>An example. Select a score to see the words behind it.</figcaption>
     </figure>
   )
 }

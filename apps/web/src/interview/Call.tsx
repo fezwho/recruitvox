@@ -1,6 +1,7 @@
 import { RoomAudioRenderer, SessionProvider, useSession } from '@livekit/components-react'
 import { DisconnectReason, RoomEvent, TokenSource } from 'livekit-client'
 import { useEffect, useRef, useState } from 'react'
+import type { Invitation } from '../api'
 import { recordCall } from './recorder'
 import Room from './Room'
 import { watchCall } from './watch/watchCall'
@@ -9,13 +10,14 @@ export type Pass = { server_url: string; participant_token: string }
 type Props = {
   token: string
   pass: Pass
+  parts: Invitation['parts']
   onFailed: () => void
   /** `saved` settles once the recording has been sent. `finished`: nobody lost the connection. */
   onEnded: (finished: boolean, saved: Promise<boolean>) => void
 }
 
 /** One connection to the interview room, from joining to hanging up. */
-export default function Call({ token, pass, onFailed, onEnded }: Props) {
+export default function Call({ token, pass, parts, onFailed, onEnded }: Props) {
   // useSession asks its source for a pass more often than it joins, also before and after the
   // call. So it gets a finished one, and only the Join button asks our server.
   const [source] = useState(() =>
@@ -96,7 +98,7 @@ export default function Call({ token, pass, onFailed, onEnded }: Props) {
 
   return (
     <SessionProvider session={session}>
-      <Room onLeave={leave} faceVisible={faceVisible} />
+      <Room parts={parts} onLeave={leave} faceVisible={faceVisible} />
       <RoomAudioRenderer />
     </SessionProvider>
   )

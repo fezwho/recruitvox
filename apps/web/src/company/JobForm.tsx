@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Link,
   redirect,
@@ -10,8 +10,10 @@ import {
   type LoaderFunctionArgs,
 } from 'react-router'
 import { api, type Job } from '../api'
+import LengthPicker from '../LengthPicker'
 import Field from './Field'
 import { IMPORTANCE, LEVELS, PRACTICAL } from './options'
+import PageHead from './PageHead'
 import { attempt, load, useCanEdit } from './session'
 
 const MAX_ITEMS = 10
@@ -78,40 +80,39 @@ export function Component() {
   return (
     <>
       <title>{`${title} | RecruitVox`}</title>
-      <h1>{title}</h1>
-      <form className="form" onSubmit={save}>
-        <Field label="Job title" name="title" defaultValue={job?.title} maxLength={120} />
-        <div className="pair">
-          <div className="field">
+      <PageHead
+        title={title}
+        trail={
+          job
+            ? [
+                ['Jobs', '/jobs'],
+                [job.title, `/jobs/${job.id}`],
+              ]
+            : [['Jobs', '/jobs']]
+        }
+      />
+      <form className="form sections" onSubmit={save}>
+        <Group title="The role">
+          <Field label="Job title" name="title" defaultValue={job?.title} maxLength={120} />
+          <div className="field short">
             <label htmlFor="level">Level</label>
             <select id="level" name="level" defaultValue={job?.level ?? 'mid'}>
               <Options of={LEVELS} />
             </select>
           </div>
           <div className="field">
-            <label htmlFor="interview_minutes">Interview length</label>
-            <select id="interview_minutes" name="interview_minutes" defaultValue={length}>
-              {lengths.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes} minutes
-                </option>
-              ))}
-            </select>
+            <label htmlFor="description">Job description</label>
+            <textarea
+              id="description"
+              name="description"
+              rows={8}
+              maxLength={10_000}
+              defaultValue={job?.description}
+              required
+            />
           </div>
-        </div>
-        <div className="field">
-          <label htmlFor="description">Job description</label>
-          <textarea
-            id="description"
-            name="description"
-            rows={8}
-            maxLength={10_000}
-            defaultValue={job?.description}
-            required
-          />
-        </div>
-        <fieldset>
-          <legend>What you are looking for</legend>
+        </Group>
+        <Group title="What you are looking for" hint="The report gives each of these a score.">
           <ul className="items">
             {items.map((item, index) => (
               <li key={item.key}>
@@ -154,86 +155,113 @@ export function Component() {
               Add another
             </button>
           ) : null}
-        </fieldset>
-        <fieldset className="checks">
-          <legend>Practical questions</legend>
-          <p className="muted">Asked near the end. The answers never change the score.</p>
-          {Object.entries(PRACTICAL).map(([key, label]) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                name="practical"
-                value={key}
-                defaultChecked={(job?.practical ?? USUAL_QUESTIONS).includes(key)}
-              />
-              <span>
-                {label}
-                {key === 'current_salary' ? (
-                  <span className="muted"> (the EU and some US states don't allow this)</span>
-                ) : null}
-              </span>
-            </label>
-          ))}
-          {own.length ? (
-            <ul className="items own">
-              {own.map(({ key, text }, index) => (
-                <li key={key}>
-                  <input
-                    name="practical_own"
-                    aria-label={`Your own practical question ${index + 1}`}
-                    placeholder={index === 0 ? 'Do you have a driving licence?' : undefined}
-                    defaultValue={text}
-                    maxLength={200}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Remove your own practical question ${index + 1}`}
-                    onClick={() => setOwn(own.filter((item) => item.key !== key))}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
+        </Group>
+        <Group title="The interview">
+          <LengthPicker
+            legend="Length in minutes"
+            name="interview_minutes"
+            lengths={lengths}
+            defaultValue={length}
+          />
+          <fieldset className="checks">
+            <legend>Practical questions</legend>
+            <p className="muted">Asked near the end. The answers never change the score.</p>
+            {Object.entries(PRACTICAL).map(([key, label]) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  name="practical"
+                  value={key}
+                  defaultChecked={(job?.practical ?? USUAL_QUESTIONS).includes(key)}
+                />
+                <span>
+                  {label}
+                  {key === 'current_salary' ? (
+                    <span className="muted"> (the EU and some US states don't allow this)</span>
+                  ) : null}
+                </span>
+              </label>
+            ))}
+            {own.length ? (
+              <ul className="items own">
+                {own.map(({ key, text }, index) => (
+                  <li key={key}>
+                    <input
+                      name="practical_own"
+                      aria-label={`Your own practical question ${index + 1}`}
+                      placeholder={index === 0 ? 'Do you have a driving licence?' : undefined}
+                      defaultValue={text}
+                      maxLength={200}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Remove your own practical question ${index + 1}`}
+                      onClick={() => setOwn(own.filter((item) => item.key !== key))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {own.length < MAX_OWN ? (
+              <button
+                type="button"
+                className="link"
+                onClick={() => setOwn([...own, { key: nextKey.current++, text: '' }])}
+              >
+                Add your own practical question
+              </button>
+            ) : null}
+          </fieldset>
+        </Group>
+        <Group title="For the interviewer">
+          <LongField
+            label="How your team works (optional)"
+            name="team_values"
+            defaultValue={job?.team_values}
+            hint="The report scores how well a candidate fits this. Candidates don't see it."
+          />
+          <LongField
+            label="What you tell candidates (optional)"
+            name="tell_candidates"
+            defaultValue={job?.tell_candidates}
+            hint="Such as the pay range, benefits and next steps. Candidates can read it, and the interviewer answers their questions from it."
+          />
+        </Group>
+        <div className="finish">
+          {job?.approved ? (
+            <p>If you change the job, its interview plan needs to be approved again.</p>
           ) : null}
-          {own.length < MAX_OWN ? (
-            <button
-              type="button"
-              className="link"
-              onClick={() => setOwn([...own, { key: nextKey.current++, text: '' }])}
-            >
-              Add your own practical question
+          {result ? <p role="alert">{result.error}</p> : null}
+          <div className="actions">
+            <button className="button" disabled={busy}>
+              {job ? 'Save changes' : 'Post job'}
             </button>
-          ) : null}
-        </fieldset>
-        <LongField
-          label="How your team works (optional)"
-          name="team_values"
-          defaultValue={job?.team_values}
-          hint="The report scores how well a candidate fits this. Candidates don't see it."
-        />
-        <LongField
-          label="What you tell candidates (optional)"
-          name="tell_candidates"
-          defaultValue={job?.tell_candidates}
-          hint="Such as the pay range, benefits and next steps. Candidates can read it, and the interviewer answers their questions from it."
-        />
-        {job?.approved ? (
-          <p>If you change the job, its interview plan needs to be approved again.</p>
-        ) : null}
-        {result ? <p role="alert">{result.error}</p> : null}
-        <div className="actions">
-          <button className="button" disabled={busy}>
-            {job ? 'Save changes' : 'Post job'}
-          </button>
-          <Link className="button quiet" to={job ? `/jobs/${job.id}` : '/jobs'}>
-            Cancel
-          </Link>
+            <Link className="button quiet" to={job ? `/jobs/${job.id}` : '/jobs'}>
+              Cancel
+            </Link>
+          </div>
         </div>
       </form>
     </>
+  )
+}
+
+type GroupProps = { title: string; hint?: string; children: ReactNode }
+
+function Group({ title, hint, children }: GroupProps) {
+  const id = useId()
+  return (
+    <section role="group" aria-labelledby={id}>
+      <div>
+        <h2 id={id}>{title}</h2>
+        {hint ? <p className="muted">{hint}</p> : null}
+      </div>
+      <div className="form">{children}</div>
+    </section>
   )
 }
 

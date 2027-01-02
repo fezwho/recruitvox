@@ -49,7 +49,15 @@ export default function Interview({ token, invitation, onRejoin }: Props) {
   )
 
   if (phase === 'live' && pass) {
-    return <Call token={token} pass={pass} onFailed={onFailed} onEnded={onEnded} />
+    return (
+      <Call
+        token={token}
+        pass={pass}
+        parts={invitation.parts}
+        onFailed={onFailed}
+        onEnded={onEnded}
+      />
+    )
   }
 
   if (phase === 'ready' || phase === 'joining') {

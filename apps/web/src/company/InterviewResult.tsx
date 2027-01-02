@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react'
 import {
-  Link,
   redirect,
   useLoaderData,
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
 } from 'react-router'
-import { api, type Candidate, type Interview } from '../api'
+import { api, type Candidate, type Interview, type Report, type Turn } from '../api'
+import { clock, sections, spokenTimes } from '../timeline/times'
+import Speech from '../timeline/Speech'
 import DeleteButton from './DeleteButton'
 import { day, MOMENTS } from './options'
 import { inParts } from './parts'
+import PageHead from './PageHead'
 import { Overall, Scores } from './Report'
 import { attempt, load } from './session'
 
@@ -44,23 +46,33 @@ export function Component() {
   // This one stays in view while you scroll. Otherwise a click further down plays out of sight.
   const [pinned, setPinned] = useState(recordings[0]?.id)
   const start = turns.length ? Date.parse(turns[0].at) : 0
+  // Everything on the page is measured in seconds from the first word.
+  const secondsAt = (at: string) => (Date.parse(at) - start) / 1000
+  const spoken = spokenTimes(turns, start)
+  const [now, setNow] = useState<number>() // nothing was played yet
+  const saying =
+    now === undefined ? -1 : spoken.findLastIndex(({ from }) => from <= Math.round(now))
 
   // Recordings that this browser can't play.
   const [failed, setFailed] = useState<string[]>([])
   const playable = recordings.some(({ id }) => !failed.includes(id))
 
   /** Jump to the moment, in the last recording that had started by then. */
-  function play(at: string) {
-    const moment = Date.parse(at)
+  function seek(seconds: number) {
     const recording =
-      recordings.findLast(({ started_at }) => Date.parse(started_at) <= moment) ?? recordings[0]
+      recordings.findLast(({ started_at }) => secondsAt(started_at) <= seconds) ?? recordings[0]
     const video = videos.current.get(recording.id)
     if (!video) return
     setPinned(recording.id)
-    const from = Date.parse(recording.started_at)
-    video.currentTime = Math.max(0, (moment - from) / 1000)
-    video.play().catch(() => {}) // the video shows what went wrong
+    setNow(seconds)
+    video.currentTime = Math.max(0, seconds - secondsAt(recording.started_at))
+    return video
   }
+
+  const play = (at: string) =>
+    seek(secondsAt(at))
+      ?.play()
+      .catch(() => {}) // the video shows what went wrong
 
   const source = (id: string) => `/api/candidates/${candidate.id}/interview/recordings/${id}`
 
@@ -69,7 +81,7 @@ export function Component() {
   }
 
   function timeButton(at: string) {
-    const time = clock(Date.parse(at) - start)
+    const time = clock(secondsAt(at))
     if (!playable) return <span className="muted">{time}</span>
     return (
       <button className="link" aria-label={`Play from ${time}`} onClick={() => play(at)}>
@@ -81,115 +93,151 @@ export function Component() {
   return (
     <>
       <title>{`Interview with ${candidate.name} | RecruitVox`}</title>
-      <div className="title">
-        <Link to={`/jobs/${candidate.job.id}/candidates/${candidate.id}`}>{candidate.name}</Link>
-        <h1>Interview</h1>
-        {interview.finished_at ? (
-          <p className="muted">
-            {candidate.job.title}, {day(interview.finished_at)}
-          </p>
-        ) : null}
-      </div>
-      <Unreached
-        interview={interview}
-        name={candidate.name}
-        talked={turns.length ? Date.parse(turns.at(-1)!.at) - start : 0}
+      <PageHead
+        title="Interview"
+        trail={[
+          ['Jobs', '/jobs'],
+          [candidate.job.title, `/jobs/${candidate.job.id}`],
+          [candidate.name, `/jobs/${candidate.job.id}/candidates/${candidate.id}`],
+        ]}
+        note={interview.finished_at ? `${candidate.name}, ${day(interview.finished_at)}` : null}
       />
-      <Overall interview={interview} path={`/candidates/${candidate.id}/interview`} />
-      {recordings.length ? (
-        recordings.map(({ id }, index) =>
-          failed.includes(id) ? (
-            <p key={id} role="alert">
-              This browser can't play the recording. Open this page in Chrome or Edge, or{' '}
-              <a href={source(id)} download={`${candidate.name} interview`}>
-                download the recording
-              </a>
-              .
-            </p>
+      <div className="result">
+        <div className="watch">
+          {recordings.length ? (
+            recordings.map(({ id, started_at }, index) =>
+              failed.includes(id) ? (
+                <p key={id} role="alert">
+                  This browser can't play the recording. Open this page in Chrome or Edge, or{' '}
+                  <a href={source(id)} download={`${candidate.name} interview`}>
+                    download the recording
+                  </a>
+                  .
+                </p>
+              ) : (
+                <video
+                  key={id}
+                  className={id === pinned ? 'pinned' : undefined}
+                  ref={(video) => {
+                    if (video) videos.current.set(id, video)
+                    return () => void videos.current.delete(id)
+                  }}
+                  src={source(id)}
+                  onError={() => setFailed((now) => [...now, id])}
+                  aria-label={
+                    recordings.length > 1
+                      ? `Recording, part ${index + 1} of ${recordings.length}`
+                      : 'Recording'
+                  }
+                  onLoadedMetadata={(event) => findLength(event.currentTarget)}
+                  onPlay={(event) => {
+                    setPinned(id)
+                    pauseOthers(event.currentTarget)
+                  }}
+                  onTimeUpdate={({ currentTarget: video }) => {
+                    if (!video.paused) setNow(secondsAt(started_at) + video.currentTime)
+                  }}
+                  preload="metadata"
+                  controls
+                  playsInline
+                />
+              ),
+            )
           ) : (
-            <video
-              key={id}
-              className={id === pinned ? 'pinned' : undefined}
-              ref={(video) => {
-                if (video) videos.current.set(id, video)
-                return () => void videos.current.delete(id)
-              }}
-              src={source(id)}
-              onError={() => setFailed((now) => [...now, id])}
-              aria-label={
-                recordings.length > 1
-                  ? `Recording, part ${index + 1} of ${recordings.length}`
-                  : 'Recording'
-              }
-              onLoadedMetadata={(event) => findLength(event.currentTarget)}
-              onPlay={(event) => pauseOthers(event.currentTarget)}
-              preload="metadata"
-              controls
-              playsInline
-            />
-          ),
-        )
-      ) : (
-        <p>There is no recording of this interview.</p>
-      )}
-      <Scores report={interview.report} timeButton={timeButton} />
-      {recordings.length ? (
-        <section>
-          <h2>Moments to check</h2>
-          {moments.length ? (
-            <>
-              <p>
-                None of these prove cheating. Watch each one and decide for yourself. They don't
-                change a score.
-              </p>
-              <ul className="turns">
-                {moments.map(({ kind, at, seconds }, index) => (
-                  <li key={index}>
-                    {timeButton(at)}
-                    <span>
-                      {MOMENTS[kind]} <span className="muted">for {length(seconds)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p>
-              {watched
-                ? 'Nothing stood out. RecruitVox notes long or repeated looks away, a hidden face, another face, and another tab or window.'
-                : "RecruitVox couldn't check this video, so please watch it yourself."}
-            </p>
+            <p className="empty">There is no recording of this interview.</p>
           )}
-        </section>
-      ) : null}
-      <section>
-        <h2>Transcript</h2>
-        {turns.length ? (
-          inParts(turns).map(({ part, items }, group) => (
-            <div key={group} className="part">
-              {part ? <h3>{part}</h3> : null}
-              <ol className="turns">
-                {items.map(({ speaker, text, at }, index) => (
-                  <li key={index} className={speaker}>
-                    {timeButton(at)}
-                    <div>
-                      <strong>{speaker === 'candidate' ? candidate.name : 'Interviewer'}</strong>
-                      <p>{text}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))
-        ) : (
-          <p>There is no transcript yet.</p>
-        )}
-      </section>
-      <DeleteButton
-        label="Delete interview"
-        question="Delete the recording, the transcript and the report for good?"
-      />
+          {turns.length ? (
+            <Speech
+              turns={spoken}
+              sections={sections(turns, start, spoken.at(-1)!.to)}
+              length={spoken.at(-1)!.to}
+              picked={interview.report ? quotedTurns(interview.report, turns) : undefined}
+              now={now}
+              onSeek={playable ? seek : undefined}
+            />
+          ) : null}
+          {recordings.length ? (
+            <section>
+              <h2>Moments to check</h2>
+              {moments.length ? (
+                <>
+                  <ul className="turns">
+                    {moments.map(({ kind, at, seconds }, index) => (
+                      <li key={index}>
+                        {timeButton(at)}
+                        <span>
+                          {MOMENTS[kind]} <span className="muted">for {length(seconds)}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="muted">
+                    None of these prove cheating. Watch each one and decide for yourself. They don't
+                    change a score.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  {watched
+                    ? 'Nothing stood out. RecruitVox notes long or repeated looks away, a hidden face, another face, and another tab or window.'
+                    : "RecruitVox couldn't check this video, so please watch it yourself."}
+                </p>
+              )}
+            </section>
+          ) : null}
+        </div>
+        <div className="main">
+          <Unreached
+            interview={interview}
+            name={candidate.name}
+            talked={turns.length ? secondsAt(turns.at(-1)!.at) : 0}
+          />
+          <Overall interview={interview} path={`/candidates/${candidate.id}/interview`} />
+          <Scores report={interview.report} timeButton={timeButton} />
+          <section>
+            <h2>Transcript</h2>
+            {turns.length ? (
+              inParts(turns).map(({ part, items }, group) => (
+                <div key={group} className="part">
+                  {part ? <h3>{part}</h3> : null}
+                  <ol className="turns transcript">
+                    {items.map((turn, index) => (
+                      <li
+                        key={index}
+                        className={turn.speaker}
+                        aria-current={turn === turns[saying] ? 'true' : undefined}
+                      >
+                        {timeButton(turn.at)}
+                        <div>
+                          <strong>
+                            {turn.speaker === 'candidate' ? candidate.name : 'Interviewer'}
+                          </strong>
+                          <p>{turn.text}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))
+            ) : (
+              <p>There is no transcript yet.</p>
+            )}
+          </section>
+          <DeleteButton
+            label="Delete interview"
+            question="Delete the recording, the transcript and the report for good?"
+          />
+        </div>
+      </div>
     </>
+  )
+}
+
+/** The answers that a score rests on. */
+function quotedTurns({ criteria }: Report, turns: Turn[]): number[] {
+  const quoted = new Set(criteria.flatMap(({ quotes }) => quotes.map(({ at }) => at)))
+  return turns.flatMap(({ speaker, at }, index) =>
+    speaker === 'candidate' && quoted.has(at) ? [index] : [],
   )
 }
 
@@ -201,9 +249,9 @@ function Unreached({ interview, name, talked }: UnreachedProps) {
   const missed = progress.filter(({ reached }) => !reached).map(({ title }) => title)
   if (!missed.length && !broke_off) return null
   return (
-    <p>
+    <p className="note">
       {broke_off ? 'A technical problem on our side ended this interview' : 'This interview ended'}{' '}
-      after {Math.round(talked / 60_000)} of {minutes} minutes.
+      after {Math.round(talked / 60)} of {minutes} minutes.
       {missed.length ? ` Not reached: ${missed.join(', ')}.` : null}
       {broke_off
         ? ` It was not ${name}'s fault. To try again, delete this interview and send a new link.`
@@ -216,11 +264,6 @@ function length(seconds: number): string {
   if (seconds < 60) return seconds === 1 ? '1 second' : `${seconds} seconds`
   const minutes = Math.round(seconds / 60)
   return minutes === 1 ? '1 minute' : `${minutes} minutes`
-}
-
-function clock(milliseconds: number): string {
-  const seconds = Math.max(0, Math.round(milliseconds / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 /** A file recorded live doesn't say how long it is. Jumping to the end makes the browser look. */

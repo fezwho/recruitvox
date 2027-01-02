@@ -6,6 +6,10 @@ An AI video interviewer for companies. A company posts a job and approves the qu
 
 ![RecruitVox home page, with an example report that underlines the words behind a score](docs/home.png)
 
+![A job with its candidates, their scores and the interview plan](docs/job.png)
+
+The ideas behind the interface are in [DESIGN.md](apps/web/DESIGN.md).
+
 ## Structure
 
 | Folder | What it is |

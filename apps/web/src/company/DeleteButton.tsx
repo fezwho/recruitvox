@@ -11,15 +11,17 @@ export default function DeleteButton({ label, question }: Props) {
   if (!useCanEdit()) return null
   if (!confirming) {
     return (
-      <button className="link" onClick={() => setConfirming(true)}>
-        {label}
-      </button>
+      <p>
+        <button className="link muted" onClick={() => setConfirming(true)}>
+          {label}
+        </button>
+      </p>
     )
   }
   return (
     <fetcher.Form method="post" className="actions">
       <p>{question}</p>
-      <button className="button" disabled={fetcher.state !== 'idle'}>
+      <button className="button danger" disabled={fetcher.state !== 'idle'}>
         {label}
       </button>
       <button type="button" className="button quiet" onClick={() => setConfirming(false)}>

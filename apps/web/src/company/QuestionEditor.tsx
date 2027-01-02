@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useBlocker } from 'react-router'
 import { api, type Part, type Question } from '../api'
+import Schedule from '../timeline/Schedule'
 import { byPart } from './parts'
 import { attempt } from './session'
 
@@ -128,194 +129,211 @@ export default function QuestionEditor(props: Props) {
   }
 
   return (
-    <form className="form" onSubmit={save} onInput={() => setUnsaved(true)}>
-      {parts.map((part) => {
-        const topic = topics.indexOf(part) + 1
-        const mine = ordered.filter((item) => item.part === part.id)
-        if (!isPlan && !askable.includes(part)) return null
-        return (
-          <div key={part.id} className="part">
-            {isPlan ? (
-              <div className="part-head">
-                {topic ? (
+    <form
+      className={isPlan ? 'with-side' : undefined}
+      onSubmit={save}
+      onInput={() => setUnsaved(true)}
+    >
+      {isPlan ? (
+        <div className="side">
+          <Schedule parts={parts} />
+          <p>The interview lasts {total} minutes in total.</p>
+        </div>
+      ) : null}
+      <div className="main">
+        {parts.map((part) => {
+          const topic = topics.indexOf(part) + 1
+          const mine = ordered.filter((item) => item.part === part.id)
+          if (!isPlan && !askable.includes(part)) return null
+          return (
+            <div key={part.id} className="part">
+              {isPlan ? (
+                <div className="part-head">
+                  {topic ? (
+                    <div className="field">
+                      <label htmlFor={`title-${part.id}`}>Topic {topic}</label>
+                      <input
+                        id={`title-${part.id}`}
+                        value={part.title}
+                        onChange={(event) => rewrite(part.id, { title: event.target.value })}
+                        maxLength={60}
+                        required
+                      />
+                    </div>
+                  ) : (
+                    <Title>{part.title}</Title>
+                  )}
                   <div className="field">
-                    <label htmlFor={`title-${part.id}`}>Topic {topic}</label>
+                    <label htmlFor={`minutes-${part.id}`}>
+                      Minutes
+                      <span className="visually-hidden"> for {part.title || `topic ${topic}`}</span>
+                    </label>
                     <input
-                      id={`title-${part.id}`}
-                      value={part.title}
-                      onChange={(event) => rewrite(part.id, { title: event.target.value })}
-                      maxLength={60}
+                      id={`minutes-${part.id}`}
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={part.minutes || ''}
+                      onChange={(event) =>
+                        rewrite(part.id, { minutes: Number(event.target.value) })
+                      }
                       required
                     />
                   </div>
-                ) : (
-                  <Title>{part.title}</Title>
-                )}
-                <div className="field">
-                  <label htmlFor={`minutes-${part.id}`}>
-                    Minutes
-                    <span className="visually-hidden"> for {part.title || `topic ${topic}`}</span>
-                  </label>
-                  <input
-                    id={`minutes-${part.id}`}
-                    type="number"
-                    min={1}
-                    max={60}
-                    value={part.minutes || ''}
-                    onChange={(event) => rewrite(part.id, { minutes: Number(event.target.value) })}
-                    required
-                  />
                 </div>
-              </div>
-            ) : (
-              <Title>{part.title}</Title>
-            )}
-            {part.kind === 'practical' ? (
-              <>
-                <p>{practical?.join(', ')}</p>
-                <Link to="../edit" relative="path">
-                  Change the practical questions
-                </Link>
-              </>
-            ) : null}
-            {mine.length ? (
-              <ol className="questions">
-                {mine.map((item) => {
-                  const number = ordered.indexOf(item) + 1
-                  return (
-                    <li key={item.key}>
-                      <div className="field">
-                        <label htmlFor={`text-${item.key}`}>Question {number}</label>
-                        <textarea
-                          id={`text-${item.key}`}
-                          rows={2}
-                          maxLength={500}
-                          value={item.text}
-                          onChange={(event) => write(item.key, { text: event.target.value })}
-                          readOnly={drafting === item.key}
-                          required
-                        />
-                      </div>
-                      <div className="field">
-                        <label htmlFor={`answer-${item.key}`}>
-                          What a good answer shows
-                          <span className="visually-hidden"> for question {number}</span>
-                        </label>
-                        <textarea
-                          id={`answer-${item.key}`}
-                          rows={2}
-                          maxLength={1000}
-                          value={item.good_answer}
-                          onChange={(event) => write(item.key, { good_answer: event.target.value })}
-                          readOnly={drafting === item.key}
-                        />
-                      </div>
-                      <div className="actions">
-                        {drafting === item.key ? (
-                          <span role="status">Writing a question. This takes a few seconds.</span>
-                        ) : item.text.trim() || item.good_answer.trim() ? null : (
+              ) : (
+                <Title>{part.title}</Title>
+              )}
+              {part.kind === 'practical' ? (
+                <>
+                  <p>{practical?.join(', ')}</p>
+                  <Link to="../edit" relative="path">
+                    Change the practical questions
+                  </Link>
+                </>
+              ) : null}
+              {mine.length ? (
+                <ol className="questions">
+                  {mine.map((item) => {
+                    const number = ordered.indexOf(item) + 1
+                    return (
+                      <li key={item.key}>
+                        <div className="field">
+                          <label htmlFor={`text-${item.key}`}>Question {number}</label>
+                          <textarea
+                            id={`text-${item.key}`}
+                            rows={2}
+                            maxLength={500}
+                            value={item.text}
+                            onChange={(event) => write(item.key, { text: event.target.value })}
+                            readOnly={drafting === item.key}
+                            required
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor={`answer-${item.key}`}>
+                            What a good answer shows
+                            <span className="visually-hidden"> for question {number}</span>
+                          </label>
+                          <textarea
+                            id={`answer-${item.key}`}
+                            rows={2}
+                            maxLength={1000}
+                            value={item.good_answer}
+                            onChange={(event) =>
+                              write(item.key, { good_answer: event.target.value })
+                            }
+                            readOnly={drafting === item.key}
+                          />
+                        </div>
+                        <div className="actions">
+                          {drafting === item.key ? (
+                            <span role="status">Writing a question. This takes a few seconds.</span>
+                          ) : item.text.trim() || item.good_answer.trim() ? null : (
+                            <button
+                              type="button"
+                              className="link"
+                              aria-label={`Draft question ${number} with AI`}
+                              disabled={drafting !== undefined}
+                              onClick={() => draftOne(item.key, part)}
+                            >
+                              Draft with AI
+                            </button>
+                          )}
+                          {canMove(item, -1) ? (
+                            <button
+                              type="button"
+                              className="link"
+                              aria-label={`Move up question ${number}`}
+                              onClick={() => move(item, -1)}
+                            >
+                              Move up
+                            </button>
+                          ) : null}
+                          {canMove(item, 1) ? (
+                            <button
+                              type="button"
+                              className="link"
+                              aria-label={`Move down question ${number}`}
+                              onClick={() => move(item, 1)}
+                            >
+                              Move down
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="link"
-                            aria-label={`Draft question ${number} with AI`}
-                            disabled={drafting !== undefined}
-                            onClick={() => draftOne(item.key, part)}
+                            aria-label={`Remove question ${number}`}
+                            onClick={() =>
+                              changeItems(ordered.filter(({ key }) => key !== item.key))
+                            }
                           >
-                            Draft with AI
+                            Remove
                           </button>
-                        )}
-                        {canMove(item, -1) ? (
-                          <button
-                            type="button"
-                            className="link"
-                            aria-label={`Move up question ${number}`}
-                            onClick={() => move(item, -1)}
-                          >
-                            Move up
-                          </button>
-                        ) : null}
-                        {canMove(item, 1) ? (
-                          <button
-                            type="button"
-                            className="link"
-                            aria-label={`Move down question ${number}`}
-                            onClick={() => move(item, 1)}
-                          >
-                            Move down
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="link"
-                          aria-label={`Remove question ${number}`}
-                          onClick={() => changeItems(ordered.filter(({ key }) => key !== item.key))}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-            ) : null}
-            {askable.includes(part) ? (
-              <div className="actions">
-                {items.length < MAX_QUESTIONS ? (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Add a question to ${part.title || `topic ${topic}`}`}
-                    onClick={() =>
-                      changeItems([
-                        ...ordered,
-                        { key: nextKey.current++, part: part.id, text: '', good_answer: '' },
-                      ])
-                    }
-                  >
-                    Add a question
-                  </button>
-                ) : null}
-                {isPlan && topic > 1 ? (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Move topic up, ${part.title}`}
-                    onClick={() => moveTopicUp(part)}
-                  >
-                    Move topic up
-                  </button>
-                ) : null}
-                {isPlan && topic && topics.length > 1 ? (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Remove topic${mine.length ? ' and its questions' : ''}, ${part.title}`}
-                    onClick={() => removeTopic(part)}
-                  >
-                    {mine.length ? 'Remove topic and its questions' : 'Remove topic'}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-            {isPlan && part === topics.at(-1) && topics.length < MAX_TOPICS ? (
-              <button type="button" className="link add-topic" onClick={addTopic}>
-                Add a topic
-              </button>
-            ) : null}
-          </div>
-        )
-      })}
-      {isPlan ? <p>The interview lasts {total} minutes in total.</p> : null}
-      {draftError ? <p role="alert">{draftError}</p> : null}
-      {children}
-      <div className="actions">
-        <button className="button" value="approve" disabled={busy}>
-          {isPlan ? 'Approve the plan' : 'Approve questions'}
-        </button>
-        <button className="button quiet" value="save" disabled={busy}>
-          Save without approving
-        </button>
-        <span role="status">{saved && !unsaved && !busy ? 'Saved' : null}</span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              ) : null}
+              {askable.includes(part) ? (
+                <div className="actions">
+                  {items.length < MAX_QUESTIONS ? (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Add a question to ${part.title || `topic ${topic}`}`}
+                      onClick={() =>
+                        changeItems([
+                          ...ordered,
+                          { key: nextKey.current++, part: part.id, text: '', good_answer: '' },
+                        ])
+                      }
+                    >
+                      Add a question
+                    </button>
+                  ) : null}
+                  {isPlan && topic > 1 ? (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Move topic up, ${part.title}`}
+                      onClick={() => moveTopicUp(part)}
+                    >
+                      Move topic up
+                    </button>
+                  ) : null}
+                  {isPlan && topic && topics.length > 1 ? (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Remove topic${mine.length ? ' and its questions' : ''}, ${part.title}`}
+                      onClick={() => removeTopic(part)}
+                    >
+                      {mine.length ? 'Remove topic and its questions' : 'Remove topic'}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {isPlan && part === topics.at(-1) && topics.length < MAX_TOPICS ? (
+                <button type="button" className="link add-topic" onClick={addTopic}>
+                  Add a topic
+                </button>
+              ) : null}
+            </div>
+          )
+        })}
+        {draftError ? <p role="alert">{draftError}</p> : null}
+        {children}
+        <div className="actions save-bar">
+          <button className="button" value="approve" disabled={busy}>
+            {isPlan ? 'Approve the plan' : 'Approve questions'}
+          </button>
+          <button className="button quiet" value="save" disabled={busy}>
+            Save without approving
+          </button>
+          <span role="status">{saved && !unsaved && !busy ? 'Saved' : null}</span>
+        </div>
       </div>
     </form>
   )

@@ -161,7 +161,7 @@ test('the link opens the right interview, and its secret is sent as a header', a
   open('/interview')
   expect(await screen.findByRole('heading', { name: 'Backend Developer' })).toBeTruthy()
   expect(screen.getByText(/for about 4 minutes/)).toBeTruthy()
-  expect(screen.getByRole('row', { name: 'Databases 3 min' })).toBeTruthy()
+  expect(screen.getByText('Databases').closest('li')!.textContent).toBe('Databases 3 min')
   expect(screen.getByText('We pay 50 to 60 thousand.')).toBeTruthy()
   const [url, { headers }] = fetched.mock.calls[0]
   expect(url).toBe('/api/interview')
@@ -305,6 +305,14 @@ test('example report highlights the words behind the chosen score', () => {
   fireEvent.click(screen.getByText('Weighs alternatives'))
   expect(document.querySelector('mark')).toBeNull()
   expect(screen.getByRole('status').textContent).toContain('no score instead of a guess')
+})
+
+test('the example plan follows the length you pick', () => {
+  open('/')
+  const practical = () => screen.getByText('Reliability', { selector: '.name' }).closest('li')!
+  expect(practical().textContent).toBe('Reliability 5 min')
+  fireEvent.click(screen.getByLabelText('45 minutes'))
+  expect(practical().textContent).toBe('Reliability 17 min')
 })
 
 test('unknown addresses show a helpful page', () => {

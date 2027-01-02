@@ -1,23 +1,31 @@
 .home {
-  max-width: 76rem;
+  --page: 80rem;
+
+  max-width: var(--page);
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 4vw, 3rem);
+  padding-inline: var(--edge);
 }
 
 .home > header,
-.home > header nav {
+.home > footer,
+.home nav {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   align-items: center;
 }
 
-.home > header {
+.home > header,
+.home > footer {
   justify-content: space-between;
-  padding-block: 1rem;
+}
+
+.home > header {
+  padding-block: 0.75rem;
 }
 
 .home nav a {
-  padding-block: 0.6rem;
+  padding-block: 0.5rem;
   text-decoration: none;
 }
 
@@ -27,16 +35,16 @@
 
 .intro {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 1.5rem clamp(2rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: 1.5rem clamp(2rem, 6vw, 6rem);
   align-items: end;
-  padding-block: clamp(3rem, 8vw, 6.5rem) clamp(3rem, 7vw, 5.5rem);
+  padding-block: clamp(2.5rem, 6vw, 5rem) clamp(2.5rem, 5vw, 4rem);
 }
 
 .intro h1 {
-  font-size: clamp(2.75rem, 7.2vw, 5.25rem);
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: clamp(2.75rem, 7vw, 5.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
 }
 
 .intro p {
@@ -44,111 +52,200 @@
   font-size: 1.125rem;
 }
 
-.report {
-  padding-block: 1.5rem clamp(3rem, 7vw, 5.5rem);
-  border-top: 1px solid var(--ink);
-}
-
-.report figcaption {
-  color: var(--muted);
-}
-
-.report-body {
+/* The example report */
+.example {
   display: grid;
-  grid-template-columns: 17rem minmax(0, 1fr);
-  gap: 2rem clamp(2rem, 6vw, 6rem);
-  margin-top: 2rem;
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: 16px;
+  background: var(--surface);
 }
 
-.report-scores button {
+.example-body {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+}
+
+.example-scores {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  /* The words, not the edge of the selected row, line up with the lanes below. */
+  margin-inline: -0.75rem;
+}
+
+.example-scores button {
   display: flex;
   gap: 1rem;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 0;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius);
   text-align: start;
-  color: var(--muted);
   background: none;
+  transition: background-color 0.15s;
 }
 
-.report-scores button:hover,
-.report-scores button[aria-pressed='true'] {
-  color: var(--ink);
+.example-scores button > span:first-child {
+  flex: 1;
 }
 
-.report-scores button[aria-pressed='true'] {
-  border-color: var(--ink);
+.example-scores button:hover {
+  background: var(--hover);
 }
 
-.report-scores span:last-child {
-  font-variant-numeric: tabular-nums;
+.example-scores button[aria-pressed='true'] {
+  background: var(--paper);
+}
+
+.example-scores .value {
+  width: 4.25rem;
+  text-align: end;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-.report-scores p {
-  margin-top: 1rem;
-  color: var(--muted);
-}
-
-/* The candidate's own words are the loudest thing on the page. */
-.report-quotes {
+/* The candidate's own words are the loudest thing in the report. */
+.example-words {
   display: grid;
-  gap: 1.5rem;
+  gap: 0.75rem;
   align-content: start;
+  /* The tallest answer, so that nothing below jumps. */
+  min-height: 15rem;
 }
 
-.report-quotes .asked {
+.example-words .asked {
   color: var(--muted);
 }
 
-.report-quotes .said {
-  font-size: clamp(1.5rem, 3.1vw, 2.25rem);
+.example-words .said {
+  font-size: clamp(1.375rem, 2.6vw, 2.125rem);
   line-height: 1.25;
   letter-spacing: -0.02em;
-  color: var(--muted);
-}
-
-.report-quotes .said > * {
-  transition: color 0.15s;
 }
 
 mark {
-  color: var(--ink);
-  background: none;
+  color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.18em;
+  background: none;
 }
 
-.facts {
+.example .speech {
+  --lane: clamp(1.75rem, 4vw, 3rem);
+  --lane-color: var(--hover);
+}
+
+.example figcaption {
+  color: var(--muted);
+}
+
+/* A short text with a picture of the product beside it */
+.split {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem clamp(2rem, 4vw, 4rem);
-  padding-block: 1.5rem 4rem;
-  border-top: 1px solid var(--ink);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem clamp(2rem, 6vw, 6rem);
+  align-items: start;
+  padding-top: clamp(4.5rem, 10vw, 8rem);
 }
 
-.facts h2 {
-  margin-bottom: 0.75rem;
-}
-
-.facts ol {
+.split-text {
   display: grid;
-  gap: 0.5rem;
-  padding-inline-start: 1.5rem;
+  gap: 1rem;
+  max-width: 30rem;
+}
+
+.split h2 {
+  font-size: clamp(1.625rem, 3vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.split .lengths {
+  margin-top: 0.5rem;
+}
+
+.split .schedule {
+  --schedule-height: 26rem;
+}
+
+.split .schedule li {
+  transition: flex-grow 0.25s ease-out;
+}
+
+.example-call {
+  display: grid;
+  gap: clamp(2rem, 5vw, 3.5rem);
+  justify-items: center;
+  padding: clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem) clamp(2rem, 5vw, 3.5rem);
+  border-radius: 16px;
+  text-align: center;
+  background: var(--surface);
+}
+
+.example-call .progress {
+  width: 100%;
+}
+
+.example-call p {
+  max-width: 26rem;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+/* Our mark while it speaks, as in the call */
+.example-voice {
+  display: grid;
+  gap: 0.75rem;
+  width: 4.5rem;
+}
+
+.example-voice span {
+  height: 1rem;
+  background: var(--ink);
+}
+
+.example-voice span:first-child {
+  margin-inline-start: 38%;
+}
+
+.example-voice span:last-child {
+  margin-inline-end: 30%;
+}
+
+.unscored {
+  font-size: clamp(1.125rem, 2vw, 1.5rem);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 
 .home > footer {
+  margin-top: clamp(4.5rem, 10vw, 8rem);
   padding-block: 1.5rem;
+  border-top: 1px solid var(--line);
 }
 
 @media (max-width: 56rem) {
   .intro,
-  .report-body,
-  .facts {
+  .example-body,
+  .split {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .example-words {
+    min-height: 12.5rem;
+  }
+
+  .example-scores .steps {
+    width: 3rem;
+  }
+
+  .split .schedule {
+    --schedule-height: 21rem;
   }
 }

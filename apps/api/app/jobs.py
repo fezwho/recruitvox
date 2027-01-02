@@ -5,10 +5,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AfterValidator, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import storage
-from app.models import Candidate, Job, Level, User
+from app.models import Candidate, Interview, Job, Level, User
 from app.plan import MAX_MINUTES, MIN_MINUTES, Part, Practical, default_parts, refit
 from app.schemas import Input, Output, Question
 from app.security import CurrentUser, Db, EditorUser
@@ -61,6 +61,14 @@ class JobSummary(Output):
     created_at: datetime
 
 
+class JobRow(JobSummary):
+    """One line of the list of jobs, with what tells you whether it needs you."""
+
+    approved: bool
+    candidates: int
+    interviewed: int
+
+
 class JobOut(JobSummary):
     description: str
     looking_for: list[LookingFor]
@@ -74,11 +82,24 @@ class JobOut(JobSummary):
 
 
 @router.get("")
-def list_jobs(user: CurrentUser, db: Db) -> list[JobSummary]:
-    jobs = db.scalars(
-        select(Job).where(Job.company_id == user.company_id).order_by(Job.created_at.desc())
+def list_jobs(user: CurrentUser, db: Db) -> list[JobRow]:
+    rows = db.execute(
+        select(Job, func.count(Candidate.id), func.count(Interview.finished_at))
+        .outerjoin(Candidate, Candidate.job_id == Job.id)
+        .outerjoin(Interview, Interview.candidate_id == Candidate.id)
+        .where(Job.company_id == user.company_id)
+        .group_by(Job.id)
+        .order_by(Job.created_at.desc())
     )
-    return [JobSummary.model_validate(job) for job in jobs]
+    return [
+        JobRow(
+            **JobSummary.model_validate(job).model_dump(),
+            approved=job.approved,
+            candidates=candidates,
+            interviewed=interviewed,
+        )
+        for job, candidates, interviewed in rows
+    ]
 
 
 @router.post("", status_code=201)

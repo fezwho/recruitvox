@@ -1,0 +1,200 @@
+/* An interview as a length of time. Every shape below is as long as what it stands for. */
+
+/* The plan, from top to bottom like a day in a calendar. */
+.schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: var(--schedule-height, 20rem);
+  padding: 0;
+  list-style: none;
+}
+
+.schedule li {
+  display: flex;
+  flex: 1 1 2.25rem;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.375rem 0.75rem;
+  border-radius: 6px;
+  line-height: 1.5rem;
+  background: var(--slot, var(--surface));
+}
+
+.schedule li[data-kind='topic'] {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.schedule .length {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule .name {
+  overflow-wrap: anywhere;
+}
+
+/* The plan as one line, for the call. */
+.progress {
+  display: flex;
+  gap: 3px;
+  height: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.progress li[data-state='done'] {
+  background: var(--control);
+}
+
+.progress li[data-state='now'] {
+  background: var(--ink);
+}
+
+/* Who spoke when. */
+.speech {
+  --lane: 1.75rem;
+
+  container-type: inline-size;
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.speech-parts {
+  position: relative;
+  height: 1.25rem;
+  color: var(--muted);
+}
+
+.speech-parts span {
+  position: absolute;
+  overflow: hidden;
+  padding-inline-end: 0.5rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.speech-lanes {
+  position: relative;
+  height: calc(var(--lane) * 2 + 4px);
+}
+
+.speech-lanes svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.speech .track {
+  fill: var(--lane-color, var(--surface));
+}
+
+.speech .interviewer {
+  fill: light-dark(#b9b9b9, #5a5a5a);
+}
+
+.speech .candidate {
+  fill: var(--ink);
+}
+
+/* When one answer is picked, the others step back. */
+.speech[data-picked='true'] .candidate:not(.on) {
+  fill: light-dark(#8f8f8f, #7f7f7f);
+}
+
+.speech[data-picked='true'] .speech-key i.candidate {
+  background: light-dark(#8f8f8f, #7f7f7f);
+}
+
+/* The line through both lanes is the slider's own handle, so it moves with the arrow keys too. */
+.speech-lanes input[type='range'] {
+  position: absolute;
+  inset: -4px 0;
+  width: 100%;
+  min-height: 0;
+  height: calc(100% + 8px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.speech-lanes input::-webkit-slider-thumb {
+  appearance: none;
+  width: 3px;
+  height: calc(var(--lane) * 2 + 12px);
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.speech-lanes input::-moz-range-thumb {
+  width: 3px;
+  height: calc(var(--lane) * 2 + 12px);
+  border: 0;
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.speech-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.speech-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+@container (max-width: 30rem) {
+  .speech-key {
+    order: 1;
+    width: 100%;
+  }
+}
+
+.speech-key span {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.speech-key i {
+  width: 0.75rem;
+  height: 0.5rem;
+  background: var(--ink);
+}
+
+.speech-key i.interviewer {
+  background: light-dark(#b9b9b9, #5a5a5a);
+}
+
+/* A score as five steps. */
+.steps {
+  display: block;
+  flex: none;
+  width: 5rem;
+  height: 0.375rem;
+  background: linear-gradient(
+    to right,
+    var(--ink) var(--score),
+    light-dark(#d9d9d9, #3a3a3a) var(--score)
+  );
+  mask: repeating-linear-gradient(to right, #000 0 calc(20% - 2px), transparent 0 20%);
+}

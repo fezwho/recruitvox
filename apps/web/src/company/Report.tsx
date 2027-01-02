@@ -2,7 +2,9 @@ import { useEffect, type ReactNode } from 'react'
 import { useFetcher, useRevalidator } from 'react-router'
 import { api, type Interview, type Quote } from '../api'
 import { IMPORTANCE, outOfFive, PRACTICAL } from './options'
+import Steps from '../timeline/Steps'
 import { inParts } from './parts'
+import Score from './Score'
 import { useCanEdit } from './session'
 
 /** The result in short. While the report is being written, it appears here by itself. */
@@ -27,9 +29,10 @@ export function Overall({ interview, path }: { interview: Interview; path: strin
   if (!report) return null
   return (
     <div className="overall">
-      <p className="score">
-        {report.overall === null ? 'No overall score' : outOfFive(report.overall)}
-      </p>
+      <div className="score">
+        <p>{report.overall === null ? 'No overall score' : outOfFive(report.overall)}</p>
+        {report.overall === null ? null : <Steps score={report.overall} />}
+      </div>
       {report.overall === null ? <p>The answers say nothing about what this job needs.</p> : null}
       <p>{report.summary}</p>
       <p className="muted">
@@ -85,12 +88,12 @@ export function Scores({ report, timeButton }: ScoresProps) {
     <>
       <section>
         <h2>Scores</h2>
-        <ul className="rows findings">
+        <ul className="findings">
           {report.criteria.map(({ text, importance, score, reason, quotes }, index) => (
             <li key={index}>
               <div className="heading">
                 <h3>{text}</h3>
-                <span>{score === null ? 'No score' : outOfFive(score)}</span>
+                <Score score={score} />
               </div>
               {importance ? <p className="muted">{IMPORTANCE[importance]}</p> : null}
               <p>{reason || "The candidate's own words don't support a score."}</p>
@@ -110,7 +113,7 @@ export function Scores({ report, timeButton }: ScoresProps) {
       {details.length ? (
         <section>
           <h2>Practical details</h2>
-          <ul className="rows findings">
+          <ul className="findings">
             {details.map(({ text, status, answer, quotes }) => (
               <li key={text}>
                 <h3>{PRACTICAL[text] ?? text}</h3>
@@ -130,7 +133,7 @@ export function Scores({ report, timeButton }: ScoresProps) {
         {inParts(report.questions).map(({ part, items }) => (
           <div key={part} className="part">
             {part ? <h3>{part}</h3> : null}
-            <ol className="rows findings">
+            <ol className="findings">
               {items.map(({ text, asked, answer }, index) => (
                 <li key={index}>
                   {part ? <h4>{text}</h4> : <h3>{text}</h3>}
