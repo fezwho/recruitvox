@@ -1,4 +1,4 @@
-import { Link, redirect, type ActionFunctionArgs } from 'react-router'
+import { Link, redirect, useSearchParams, type ActionFunctionArgs } from 'react-router'
 import { api } from '../api'
 import AccountPage from './AccountPage'
 import Field from './Field'
@@ -17,16 +17,21 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 export function Component() {
+  const [search] = useSearchParams()
   return (
     <AccountPage
       title="Log in"
       button="Log in"
       footer={
-        <p>
-          New to RecruitVox? <Link to="/signup">Create a company account</Link>
-        </p>
+        <div className="account-more">
+          <Link to="/forgot">Forgot your password?</Link>
+          <p>
+            New to RecruitVox? <Link to="/signup">Create a company account</Link>
+          </p>
+        </div>
       }
     >
+      {search.has('changed') ? <p role="status">Your password is changed.</p> : null}
       <Field label="Work email" name="email" type="email" autoComplete="username" />
       <Field
         label="Password"

@@ -20,6 +20,9 @@ export const routes: RouteObject[] = [
       { path: '/interview', lazy: () => import('./interview/InterviewPage') },
       { path: '/login', lazy: () => import('./company/LogIn') },
       { path: '/signup', lazy: () => import('./company/SignUp') },
+      { path: '/confirm', lazy: () => import('./company/Confirm') },
+      { path: '/forgot', lazy: () => import('./company/Forgot') },
+      { path: '/reset', lazy: () => import('./company/Reset') },
       { path: '/join', lazy: () => import('./company/Join') },
       { path: '/logout', action: logOut },
       {

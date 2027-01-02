@@ -4,7 +4,7 @@ import pytest
 from conftest import PASSWORD, browser, sign_up
 from sqlalchemy import select, update
 
-from app.models import FailedLogin, LoginSession, User
+from app.models import Attempt, LoginSession, User
 from app.security import SESSION_COOKIE, hash_token
 
 
@@ -71,7 +71,7 @@ def test_guessing_passwords_is_stopped_then_allowed_again(owner, db):
     for _ in range(10):
         assert log_in(client, password="wrong password 123").status_code == 401
     assert log_in(client).status_code == 429  # even the right password
-    db.execute(update(FailedLogin).values(created_at=datetime.now(UTC) - timedelta(minutes=16)))
+    db.execute(update(Attempt).values(created_at=datetime.now(UTC) - timedelta(minutes=16)))
     db.commit()
     assert log_in(client).status_code == 200
 

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import storage
+from app import limits, storage
 from app.cv import MAX_BYTES, UnreadableCv, read_cv
 from app.jobs import get_job
 from app.models import Candidate, Interview, InterviewState, ReportState, User
@@ -78,6 +78,7 @@ def add_candidate(
     user: EditorUser,
     db: Db,
 ) -> CandidateOut:
+    limits.use(db, limits.CVS, user.company_id)
     job = get_job(db, user, job_id)
     data = cv.file.read(MAX_BYTES + 1)
     try:

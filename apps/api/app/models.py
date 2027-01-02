@@ -91,9 +91,15 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)  # always lowercase
     password_hash: Mapped[str] = mapped_column(Text)
     role: Mapped[Role] = mapped_column(_enum(Role))
+    # Until then the account can't do anything, so nobody can use somebody else's address.
+    email_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
     company: Mapped[Company] = relationship(lazy="joined", innerjoin=True)
+
+    @property
+    def email_confirmed(self) -> bool:
+        return self.email_confirmed_at is not None
 
 
 class LoginSession(Base):
@@ -106,12 +112,34 @@ class LoginSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class FailedLogin(Base):
-    __tablename__ = "failed_logins"
-    __table_args__ = (Index("ix_failed_logins_email_created_at", "email", "created_at"),)
+class Purpose(StrEnum):
+    confirm = "confirm"  # a code to type, to confirm the address
+    reset = "reset"  # a link, to choose a new password
+
+
+class EmailSecret(Base):
+    """Something we emailed to a person, who proves with it that the address is theirs."""
+
+    __tablename__ = "email_secrets"
+
+    # Only the newest one of each kind works.
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    purpose: Mapped[Purpose] = mapped_column(_enum(Purpose), primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Attempt(Base):
+    """One use of something that limits.py allows only so often."""
+
+    __tablename__ = "attempts"
+    __table_args__ = (Index("ix_attempts_action_key", "action", "key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(String(320))
+    action: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(320))  # an email, an address, or an ID
     created_at: Mapped[datetime] = _created_at()
 
 

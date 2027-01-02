@@ -1,7 +1,14 @@
 import type { MomentKind } from './interview/watch/moments'
 
 export type Role = 'owner' | 'recruiter' | 'viewer'
-export type Me = { id: string; name: string; email: string; role: Role; company: { name: string } }
+export type Me = {
+  id: string
+  name: string
+  email: string
+  email_confirmed: boolean
+  role: Role
+  company: { name: string }
+}
 export type Member = { id: string; name: string; email: string; role: Role }
 export type Invite = { id: string; email: string; role: Role; expires_at: string }
 export type JobSummary = { id: string; title: string; level: string; interview_minutes: number }

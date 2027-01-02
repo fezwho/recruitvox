@@ -151,6 +151,10 @@ During the call, RecruitVox notes moments that a person may want to watch. They 
 - Three roles: owners manage the team, recruiters edit jobs, candidates and questions, viewers read. The API checks the role on every request.
 - Every query is limited to the company of the person who is logged in. Tests try to read and change another company's data, and check that every private address needs a login.
 - Passwords are hashed with Argon2id. Sessions live in the database, so logging out or removing someone works immediately, and only hashes of session and invite secrets are stored.
+- A new account can do nothing until its owner types the 6-digit code from an email. Until then it doesn't hold the address either, so nobody can block someone else's.
+- A forgotten password is replaced through an emailed link that works once, for an hour. It logs out every device. The page answers the same whether or not the address has an account.
+- Logins, sign-ups, codes, emails, CV uploads and AI drafts are limited, per person, network address or company. The counts are in the database, so several copies of the API share them.
+- Emails to addresses that a visitor typed in, such as the code, contain nothing else the visitor wrote.
 - The session cookie needs HTTPS or localhost. Safari does not accept it on localhost, so use Chrome, Edge or Firefox for local development.
 
 ## Try it with your own CV

@@ -8,11 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import Field, StringConstraints, model_validator
 
+from app import limits
 from app.candidates import CandidateOut, get_candidate
 from app.drafting import DraftQuestion, draft_for_candidate, draft_one_more, draft_plan
 from app.jobs import JobOut, get_job
 from app.model import ModelFailed, OutOfCredits
-from app.models import Candidate, Job
+from app.models import Candidate, Job, User
 from app.plan import (
     MAX_MINUTES,
     MAX_TOPICS,
@@ -145,7 +146,7 @@ def draft_job_plan(job_id: UUID, user: EditorUser, db: Db) -> JobOut:
     before = (job.questions, job.parts, job.interview_minutes)
     practical = len(job.practical) + len(job.practical_own)
     minutes = job.interview_minutes
-    _let_go(db)
+    _count_and_let_go(db, user)
     drafted = _ask(lambda: draft_plan(job, parts_to_draft(minutes, practical)))
     job = get_job(db, user, job_id)
     if (job.questions, job.parts, job.interview_minutes) != before:
@@ -168,7 +169,7 @@ def draft_job_plan(job_id: UUID, user: EditorUser, db: Db) -> JobOut:
 def draft_candidate_questions(candidate_id: UUID, user: EditorUser, db: Db) -> CandidateOut:
     candidate = get_candidate(db, user, candidate_id)
     job, before = candidate.job, candidate.questions
-    _let_go(db)
+    _count_and_let_go(db, user)
     drafted = _ask(lambda: draft_for_candidate(job, candidate.cv_text))
     candidate = get_candidate(db, user, candidate_id)
     if candidate.questions != before:
@@ -182,7 +183,7 @@ def draft_candidate_questions(candidate_id: UUID, user: EditorUser, db: Db) -> C
 @router.post("/jobs/{job_id}/plan/draft-one")
 def draft_job_question(job_id: UUID, body: WrittenInput, user: EditorUser, db: Db) -> Question:
     """One more question for the person to use or not. Nothing is saved."""
-    return _one_more(get_job(db, user, job_id), body, db)
+    return _one_more(get_job(db, user, job_id), body, user, db)
 
 
 @router.post("/candidates/{candidate_id}/questions/draft-one")
@@ -190,11 +191,11 @@ def draft_candidate_question(
     candidate_id: UUID, body: WrittenInput, user: EditorUser, db: Db
 ) -> Question:
     candidate = get_candidate(db, user, candidate_id)
-    return _one_more(candidate.job, body, db, candidate.cv_text)
+    return _one_more(candidate.job, body, user, db, candidate.cv_text)
 
 
-def _one_more(job: Job, body: WrittenInput, db: Db, cv: str | None = None) -> Question:
-    _let_go(db)
+def _one_more(job: Job, body: WrittenInput, user: User, db: Db, cv: str | None = None) -> Question:
+    _count_and_let_go(db, user)
     opening = body.kind == "opening"
     question = _ask(lambda: draft_one_more(job, opening, body.title, body.written, cv))
     return Question.model_validate(_fit("", question))
@@ -205,10 +206,11 @@ def _save(target: Job | Candidate, body: QuestionsInput) -> None:
     target.questions_approved_at = datetime.now(UTC) if body.approved else None
 
 
-def _let_go(db: Db) -> None:
+def _count_and_let_go(db: Db, user: User) -> None:
     """The model takes seconds. Give the database connection back, so others can use it."""
+    limits.use(db, limits.DRAFTS, user.company_id)
     db.expunge_all()
-    db.rollback()
+    db.commit()
 
 
 def _ask[Draft](draft: Callable[[], Draft]) -> Draft:

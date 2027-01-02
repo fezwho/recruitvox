@@ -51,6 +51,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def new_code() -> str:
+    """Six digits to type. Easy to guess, so it needs a limit on guesses and a short life."""
+    return f"{secrets.randbelow(1_000_000):06}"
+
+
 def start_session(db: Session, response: Response, user: User) -> None:
     now = datetime.now(UTC)
     db.execute(
@@ -75,7 +80,8 @@ def end_session(db: Session, request: Request, response: Response) -> None:
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
 
 
-def current_user(request: Request, db: Db) -> User:
+def signed_in_user(request: Request, db: Db) -> User:
+    """Also lets in people who haven't confirmed their email. Use current_user instead."""
     token = request.cookies.get(SESSION_COOKIE)
     user = token and db.scalar(
         select(User)
@@ -87,6 +93,15 @@ def current_user(request: Request, db: Db) -> User:
     )
     if not user:
         raise HTTPException(status_code=401, detail="Log in to continue")
+    return user
+
+
+SignedInUser = Annotated[User, Depends(signed_in_user)]
+
+
+def current_user(user: SignedInUser) -> User:
+    if not user.email_confirmed:
+        raise HTTPException(status_code=403, detail="Confirm your email first")
     return user
 
 

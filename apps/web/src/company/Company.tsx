@@ -1,12 +1,13 @@
-import { Form, Link, NavLink, Outlet, type LoaderFunctionArgs } from 'react-router'
+import { Form, Link, NavLink, Outlet, redirect, type LoaderFunctionArgs } from 'react-router'
 import type { Me } from '../api'
 import Logo from '../Logo'
 import ThemeToggle from '../ThemeToggle'
 import './company.css'
 import { load, useMe } from './session'
 
-export function loader({ request }: LoaderFunctionArgs) {
-  return load<Me>('/me', request)
+export async function loader({ request }: LoaderFunctionArgs) {
+  const me = await load<Me>('/me', request)
+  return me.email_confirmed ? me : redirect('/confirm')
 }
 
 /** The frame around every page that needs a login. */

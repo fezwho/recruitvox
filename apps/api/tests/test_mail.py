@@ -80,6 +80,7 @@ def test_names_cannot_add_headers_or_html(owner, candidate, mailbox):  # noqa: F
 
 
 def test_the_password_is_only_sent_over_an_encrypted_connection(owner, mailbox, monkeypatch):
+    mailbox.steps.clear()
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
     monkeypatch.setattr(settings, "smtp_port", 587)
     monkeypatch.setattr(settings, "smtp_username", "recruitvox@example.com")

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import select
 
-from app import mail, reports, storage
+from app import limits, mail, reports, storage
 from app.candidates import InterviewSummary, get_candidate
 from app.models import Candidate, Interview, InterviewState, MomentKind, Recording, User
 from app.plan import PartKind, Plan, Practical
@@ -68,6 +68,7 @@ class InterviewOut(InterviewSummary):
 
 @router.post("", status_code=201)
 def create_link(candidate_id: UUID, body: NewLink, user: EditorUser, db: Db) -> CreatedLink:
+    limits.use(db, limits.EMAILS, user.company_id)
     # Locked, so that nobody can change the questions between this check and the copy.
     candidate = get_candidate(db, user, candidate_id, lock=True)
     db.refresh(candidate.job, with_for_update=True)

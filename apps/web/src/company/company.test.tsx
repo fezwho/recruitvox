@@ -8,6 +8,7 @@ const ME = {
   id: 'me',
   name: 'Ada',
   email: 'ada@harbor.com',
+  email_confirmed: true,
   role: 'owner',
   company: { name: 'Harbor' },
 }
@@ -143,6 +144,87 @@ test('a refused login shows the reason and keeps the form', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
   expect((await screen.findByRole('alert')).textContent).toBe('Wrong email or password')
   expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('ada@harbor.com')
+})
+
+test('signing up leads to the code from the email, and then to the jobs', async () => {
+  answers['GET /me'] = [401, { detail: 'Log in to continue' }]
+  answers['POST /signup'] = [201, { emailed: 'sent' }]
+  answers['POST /confirm'] = [422, { detail: 'This code is wrong or has expired' }]
+  const router = open('/signup')
+  await screen.findByLabelText('Company')
+  type('Company', 'Harbor')
+  type('Your name', 'Ada')
+  type('Work email', 'ada@harbor.com')
+  type('Password', 'correct horse battery')
+  answers['GET /me'] = [200, { ...ME, email_confirmed: false }]
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  expect((await screen.findByRole('status')).textContent).toContain('code to ada@harbor.com')
+  type('Code', ' 123 456 ')
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('This code is wrong or has expired')
+  expect(bodyOf('POST /confirm')).toEqual({ code: '123456' })
+  answers['POST /confirm'] = [204]
+  answers['GET /me'] = [200, ME]
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeTruthy()
+  expect(router.state.location.pathname).toBe('/jobs')
+})
+
+test('nobody gets past the code without entering it', async () => {
+  const refused: Answer = [403, { detail: 'Confirm your email first' }]
+  answers['GET /me'] = [200, { ...ME, email_confirmed: false }]
+  answers['GET /jobs'] = refused
+  answers['POST /confirm/send'] = [200, { emailed: 'sent' }]
+  const router = open('/jobs')
+  fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }))
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('a new 6-digit'))
+  expect(router.state.location.pathname).toBe('/confirm')
+})
+
+test.each([
+  ['failed', "We couldn't email ada@harbor.com"],
+  ['caught', 'The code is in the test inbox'],
+])('the code page says when the email did not arrive: %s', async (emailed, text) => {
+  answers['GET /me'] = [200, { ...ME, email_confirmed: false }]
+  open(`/confirm?emailed=${emailed}`)
+  await screen.findByLabelText('Code')
+  expect(screen.getByRole('status').textContent).toContain(text)
+})
+
+test('asking for a new password answers the same for everyone', async () => {
+  answers['GET /me'] = [401, { detail: 'Log in to continue' }]
+  answers['POST /password/forgot'] = [204]
+  open('/login')
+  fireEvent.click(await screen.findByRole('link', { name: 'Forgot your password?' }))
+  const button = await screen.findByRole('button', { name: 'Email me a link' })
+  type('Work email', 'a@b.com')
+  fireEvent.click(button)
+  expect(await screen.findByText(/If a@b.com has an account/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Email me a link' })).toBeNull()
+})
+
+test('a reset link sets a new password, and then you log in with it', async () => {
+  window.location.hash = '#secret'
+  answers['GET /me'] = [401, { detail: 'Log in to continue' }]
+  answers['POST /password/reset/preview'] = [200, { email: 'ada@harbor.com' }]
+  answers['POST /password/reset'] = [204]
+  const router = open('/reset')
+  expect(await screen.findByText(/This is for ada@harbor.com/)).toBeTruthy()
+  type('Password', 'a much better password')
+  fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Your password is changed.')
+  expect(bodyOf('POST /password/reset')).toEqual({
+    token: 'secret',
+    password: 'a much better password',
+  })
+  expect(router.state.location.pathname).toBe('/login')
+})
+
+test('a used reset link says so before anyone types a password', async () => {
+  const detail = 'This link has expired or was already used'
+  answers['POST /password/reset/preview'] = [404, { detail }]
+  open('/reset')
+  expect(await screen.findByText(detail)).toBeTruthy()
 })
 
 test('posting a job sends every field, in order', async () => {

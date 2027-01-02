@@ -6,8 +6,8 @@ from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import mail
-from app.accounts import Me
+from app import limits, mail
+from app.accounts import Me, let_go_of_unconfirmed
 from app.models import Company, Role, TeamInvite, User
 from app.schemas import Email, Input, Name, NewPassword, Output
 from app.security import (
@@ -106,7 +106,9 @@ def list_invites(user: OwnerUser, db: Db) -> list[Invite]:
 
 @router.post("/invites", status_code=201)
 def create_invite(body: NewInvite, user: OwnerUser, db: Db) -> CreatedInvite:
-    if db.scalar(select(User.id).where(User.email == body.email)):
+    limits.use(db, limits.EMAILS, user.company_id)
+    taken = select(User.id).where(User.email == body.email, User.email_confirmed_at.is_not(None))
+    if db.scalar(taken):
         raise HTTPException(409, "This email already has an account")
     # A new link for the same person replaces the old one.
     db.execute(
@@ -161,12 +163,15 @@ def preview_invite(body: InviteToken, db: Db) -> InvitePreview:
 @router.post("/join", status_code=201)
 def join(body: Join, db: Db, response: Response) -> Me:
     invite = _get_invite(db, body.token)
+    let_go_of_unconfirmed(db, invite.email)
     user = User(
         company_id=invite.company_id,
         name=body.name,
         email=invite.email,
         password_hash=hash_password(body.password),
         role=invite.role,
+        # The link went to this address, and an owner who can see it too vouches for the person.
+        email_confirmed_at=datetime.now(UTC),
     )
     db.add(user)
     db.delete(invite)

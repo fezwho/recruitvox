@@ -84,34 +84,78 @@ def send_team_invite(
     )
 
 
+# The next three go to addresses that anyone can type into a form. They contain nothing that this
+# person wrote, or RecruitVox could be used to send a stranger any message.
+
+
+def send_code(*, to: str, code: str, minutes: int) -> Delivery:
+    return _send(
+        to=to,
+        subject=f"{code} is your RecruitVox code",
+        before=[f"Your code is {code}. Enter it on the page where you created your account."],
+        after=f"It works for {minutes} minutes. If you didn't create an account, you can ignore "
+        "this email.",
+    )
+
+
+def send_password_reset(*, to: str, token: str) -> Delivery:
+    return _send(
+        to=to,
+        subject="Choose a new password for RecruitVox",
+        before=["Someone asked for a new password for your RecruitVox account."],
+        action="Choose a new password",
+        link=f"{settings.website_url}/reset#{token}",
+        after="The link works once, for 1 hour. If it wasn't you, ignore this email. Your "
+        "password stays the same.",
+    )
+
+
+def send_password_changed(*, to: str) -> Delivery:
+    return _send(
+        to=to,
+        subject="Your RecruitVox password was changed",
+        before=["Your password was changed, and every device was logged out."],
+        action="Choose a new password",
+        link=f"{settings.website_url}/forgot",
+        after="If it wasn't you, choose a new one right away.",
+    )
+
+
 def _send(
     *,
     to: str,
-    company: str,
-    reply_to: str,
     subject: str,
     before: list[str],
-    action: str,
-    link: str,
     after: str,
+    action: str = "",
+    link: str = "",
+    company: str = "",
+    reply_to: str = "",
 ) -> Delivery:
-    """Never raises. When it fails, the caller still has the link to pass on."""
+    """Never raises. When it fails, the caller tells the person what to do instead."""
     try:
         message = EmailMessage()
         # A header is one line. A name with a line break could otherwise add headers of its own.
         message["Subject"] = _one_line(subject)
         sender = settings.mail_from or settings.smtp_username or "recruitvox@localhost"
-        message["From"] = Address(_one_line(f"{company} via RecruitVox"), addr_spec=sender)
+        message["From"] = Address(
+            _one_line(f"{company} via RecruitVox") if company else "RecruitVox", addr_spec=sender
+        )
         message["To"] = to
-        message["Reply-To"] = reply_to
-        message.set_content("\n\n".join([*before, f"{action}:\n{link}", after]))
+        if reply_to:
+            message["Reply-To"] = reply_to
+        plain_link = [f"{action}:\n{link}"] if link else []
+        message.set_content("\n\n".join([*before, *plain_link, after]))
         paragraphs = "".join(f"<p>{html.escape(text)}</p>" for text in before)
-        message.add_alternative(
-            '<div style="max-width:34rem;font:16px/1.5 sans-serif">'
-            f'{paragraphs}<p style="margin:24px 0"><a href="{html.escape(link)}" '
+        button = (
+            f'<p style="margin:24px 0"><a href="{html.escape(link)}" '
             'style="display:inline-block;padding:10px 16px;border-radius:6px;'
             'background:#000;color:#fff;text-decoration:none">'
-            f"{html.escape(action)}</a></p><p>{html.escape(after)}</p></div>",
+            f"{html.escape(action)}</a></p>"
+        )
+        message.add_alternative(
+            '<div style="max-width:34rem;font:16px/1.5 sans-serif">'
+            f"{paragraphs}{button if link else ''}<p>{html.escape(after)}</p></div>",
             subtype="html",
         )
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:

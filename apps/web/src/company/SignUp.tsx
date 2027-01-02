@@ -1,5 +1,5 @@
 import { Link, redirect, type ActionFunctionArgs } from 'react-router'
-import { api } from '../api'
+import { api, type Delivery } from '../api'
 import AccountPage from './AccountPage'
 import Field, { NewPassword } from './Field'
 import { attempt, skipWhenLoggedIn } from './session'
@@ -9,8 +9,8 @@ export const loader = skipWhenLoggedIn
 export async function action({ request }: ActionFunctionArgs) {
   const body = Object.fromEntries(await request.formData())
   return attempt(async () => {
-    await api('/signup', 'POST', body)
-    return redirect('/jobs')
+    const { emailed } = await api<{ emailed: Delivery }>('/signup', 'POST', body)
+    return redirect(emailed === 'sent' ? '/confirm' : `/confirm?emailed=${emailed}`)
   })
 }
 

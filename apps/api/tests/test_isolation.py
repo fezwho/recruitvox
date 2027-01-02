@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from conftest import browser
+from conftest import PASSWORD, browser
 from test_candidates import add_candidate
 from test_jobs import JOB
 
@@ -18,6 +18,9 @@ PUBLIC = {
     "/api/logout",
     "/api/join",
     "/api/join/preview",
+    "/api/password/forgot",
+    "/api/password/reset",
+    "/api/password/reset/preview",
 }
 ID = "00000000-0000-0000-0000-000000000000"
 
@@ -27,6 +30,10 @@ PRIVATE = [
     if path not in PUBLIC
     for method in operations
 ]
+
+
+# For people who still have to confirm their email.
+UNCONFIRMED = {"/api/me", "/api/confirm", "/api/confirm/send"}
 
 
 def test_the_list_of_private_addresses_is_not_empty():
@@ -41,6 +48,26 @@ def test_every_private_address_needs_a_login(db, method, path):
         assert add_candidate(browser(), ID).status_code == 401
         return
     assert browser().request(method, url).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    # Candidates and the interviewer have keys of their own, and no account.
+    [
+        (method, path)
+        for method, path in PRIVATE
+        if path not in UNCONFIRMED and not path.startswith("/api/interview")
+    ],
+)
+def test_every_private_address_needs_a_confirmed_email(db, method, path):
+    client = browser()
+    body = {"company_name": "A", "name": "A", "email": "a@a.com", "password": PASSWORD}
+    assert client.post("/api/signup", json=body).status_code == 201
+    url = re.sub(r"{\w+}", ID, path)
+    if (method, path) == ("post", "/api/jobs/{job_id}/candidates"):
+        assert add_candidate(client, ID).status_code == 403
+        return
+    assert client.request(method, url).status_code == 403
 
 
 def test_another_company_cannot_find_change_or_delete_a_job(owner, stranger):

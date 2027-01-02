@@ -1,4 +1,6 @@
 import os
+import re
+import smtplib
 
 # Databases of their own, so that tests never touch development data. Set before the app loads.
 # Tests run in several processes at once, and each gets one.
@@ -126,7 +128,13 @@ def sign_up(company: str, email: str) -> TestClient:
         json={"company_name": company, "name": "Owner", "email": email, "password": PASSWORD},
     )
     assert response.status_code == 201, response.text
+    assert client.post("/api/confirm", json={"code": emailed_code()}).status_code == 204
     return client
+
+
+def emailed_code() -> str:
+    """Takes the newest email, a code, out of the fake mail server."""
+    return re.match(r"\d{6}", smtplib.SMTP.messages.pop()["Subject"])[0]
 
 
 def add_teammate(owner: TestClient, role: str, email: str) -> TestClient:
